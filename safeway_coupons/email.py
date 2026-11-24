@@ -8,15 +8,14 @@ from email.message import EmailMessage
 from typing import TYPE_CHECKING
 
 from .console import log
-from .errors import Error, TooManyClipErrors
-from .models.safeway.offers import OfferType
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
     from .account import Account
-    from .models.safeway.offers import Offer
+    from .errors import Error
+    from .stores import StoreOffer
 
 
 def _send_email(
@@ -66,26 +65,25 @@ def _send_email(
 def email_clip_results(
     sendmail: Sequence[str],
     account: Account,
-    offers: list[Offer],
+    offers: Sequence[StoreOffer],
     *,
+    notes: Sequence[str] = (),
     send_email: bool,
 ) -> None:
     offers_by_type = collections.defaultdict(list)
     for offer in offers:
-        offers_by_type[
-            offer.offer_pgm.name
-            if isinstance(offer.offer_pgm, OfferType)
-            else offer.offer_pgm
-        ].append(offer)
-    mail_subject = f"Safeway coupons: {len(offers)} clipped"
+        offers_by_type[offer.type_name].append(offer)
+    store_name = account.store_info.name
+    mail_subject = f"{store_name} coupons: {len(offers)} clipped"
     mail_message: list[str] = [
-        f"Safeway account: {account.username}",
+        f"{store_name} account: {account.username}",
         f"Clipped {len(offers)} total:",
     ]
     for offer_type, offers_this_type in offers_by_type.items():
         mail_message.append(
             f"    {offer_type}: {len(offers_this_type)} coupons"
         )
+    mail_message.extend(notes)
     _send_email(
         sendmail,
         account,
@@ -102,12 +100,13 @@ def email_error(
     *,
     send_email: bool,
 ) -> None:
-    mail_subject = f"Safeway coupons: {error.__class__.__name__} error"
+    store_name = account.store_info.name
+    mail_subject = f"{store_name} coupons: {error.__class__.__name__} error"
     mail_message: list[str] = [
-        f"Safeway account: {account.username}",
+        f"{store_name} account: {account.username}",
         f"Error: {error}",
     ]
-    if isinstance(error, TooManyClipErrors) and error.clipped_offers:
+    if error.clipped_offers:
         mail_message += ["Clipped coupons:", ""]
         for offer in error.clipped_offers:
             mail_message.append(str(offer))

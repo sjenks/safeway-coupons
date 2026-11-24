@@ -18,6 +18,7 @@ from .dirs import DirsMixin, dirs
 from .errors import AccountLockedError
 from .models.config import ConfigFile, ConfigModel
 from .models.fields import ItemName, ItemNameT, Password, PasswordT
+from .stores import DEFAULT_STORE, STORES, Platform, Store, StoreKeyT
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -48,9 +49,14 @@ class Account(ConfigModel, DirsMixin):
 
     # Stored as the account's table key in the accounts file, not a value
     name: ItemNameT = Field(exclude=True)
+    store: StoreKeyT = DEFAULT_STORE
     username: str
     password: PasswordT | None = None
     notify: NotifyConfig | None = None
+
+    @property
+    def store_info(self) -> Store:
+        return STORES[self.store]
 
     @property
     def notify_email(self) -> EmailConfig | None:
@@ -75,11 +81,14 @@ class Account(ConfigModel, DirsMixin):
             raise AccountLockedError(self) from e
 
     def _move_legacy_state_dir(self) -> None:
-        # State directories were previously keyed by lowercased username
+        # State directories were previously keyed by lowercased username.
+        # They only ever held Safeway state, and with multiple stores the
+        # same sign in email can belong to another store's account.
         legacy_dir = dirs.state_path("accounts", self.username.lower())
         state_dir = self.state_dir
         if (
-            legacy_dir == state_dir
+            self.store_info.platform != Platform.Safeway
+            or legacy_dir == state_dir
             or legacy_dir.parent != state_dir.parent
             or legacy_dir.name == ".."
             or state_dir.exists()
