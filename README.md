@@ -14,6 +14,22 @@ Automatic coupon clipper for Safeway's online "Safeway for U" coupons
 and attempt to select all of the "Safeway for U" electronic coupons on the site
 so they don't have to each be clicked manually.
 
+This fork also clips digital coupons for Fred Meyer and QFC, Kroger family
+stores which share Kroger's website platform. Each configured account belongs
+to one store, and accounts for different stores can be clipped in the same run.
+
+## Supported stores
+
+| Store | Store key | Website |
+|---|---|---|
+| Safeway (default) | `safeway` | [safeway.com](https://www.safeway.com/) |
+| Fred Meyer | `fredmeyer` | [fredmeyer.com](https://www.fredmeyer.com/) |
+| QFC | `qfc` | [qfc.com](https://www.qfc.com/) |
+
+The store key is used with `accounts add --store` and as an account's `store`
+value in `accounts.toml` (see
+[Accounts configuration](#accounts-configuration)).
+
 ## Design notes
 
 Safeway's sign in page is protected by a web application firewall (WAF).
@@ -31,13 +47,16 @@ account and reused for logins with the same account. Once a signed in session is
 established, coupon clipping is performed using HTTP requests via
 [requests][requests].
 
+Fred Meyer and QFC work differently. See
+[Fred Meyer and QFC (Kroger) notes](#fred-meyer-and-qfc-kroger-notes).
+
 ## Installation and usage
 
 ### Prerequisites
 
 * [Google Chrome][google-chrome]
   (for authentication performed via [patchright][patchright]).
-* Optional: `sendmail` (for email support)
+* Optional: `sendmail` (for email support, not available on Windows)
 
 ### Installation
 
@@ -57,9 +76,22 @@ Installation with `pip` is also available:
 pip install safeway-coupons
 ```
 
+The `safeway-coupons` package on PyPI is upstream safeway-coupons, which
+supports Safeway only. To use this fork's Fred Meyer and QFC support, install
+from a git checkout of this fork instead, by running this in the checkout
+directory:
+
+```sh
+uv tool install .
+```
+
+After updating the checkout (such as with `git pull`), run
+`uv tool install --reinstall .` to install the updated version.
+
 ### Usage
 
-For best results, run this program once a day or so with a cron daemon.
+For best results, run this program once a day or so with a cron daemon. On
+Windows, use Task Scheduler (see [Running on Windows](#running-on-windows)).
 
 For full usage options, run
 
@@ -69,8 +101,8 @@ safeway-coupons --help
 
 ### Accounts configuration
 
-**safeway-coupons** can clip coupons for one or more Safeway accounts in a
-single run.
+**safeway-coupons** can clip coupons for one or more accounts, at any of the
+[supported stores](#supported-stores), in a single run.
 
 Commands are provided for managing accounts. The most useful commands are
 listed below. For a full list of account management commands, run:
@@ -106,6 +138,15 @@ If `account-name` or `sign-in-email` from the above example are omitted,
 address, for use if email summaries are enabled. These may be left blank to use
 the sign in email instead.
 
+Each account belongs to one [store](#supported-stores). After the sign in
+email, `accounts add` prompts for the store (`safeway`, `fredmeyer` or `qfc`,
+defaulting to `safeway`). To choose the store on the command line instead, use
+`-s`/`--store`. For example, to add a Fred Meyer account:
+
+```sh
+safeway-coupons accounts add --store fredmeyer [account-name] [sign-in-email]
+```
+
 #### Listing configured accounts
 
 To list all configured accounts, run:
@@ -113,6 +154,8 @@ To list all configured accounts, run:
 ```sh
 safeway-coupons accounts list
 ```
+
+The list includes each account's store.
 
 #### Updating an account password
 
@@ -155,7 +198,25 @@ notify.email.from = "sender@example.com"
 username = "another.safeway.account@example.com"
 password = "base64:<base64-encoded password>"
 notify.email.to = "other.email@example.com"  # Optional
+
+# A Fred Meyer account
+[accounts.fredmeyer]
+store = "fredmeyer"
+username = "fred.meyer.account@example.com"
+password = "base64:<base64-encoded password>"
+
+# A QFC account
+[accounts.qfc]
+store = "qfc"
+username = "qfc.account@example.com"
+password = "base64:<base64-encoded password>"
+notify.email.to = "your.email@example.com"  # Optional
 ```
+
+An account's `store` value is one of the store keys listed in
+[Supported stores](#supported-stores): `safeway`, `fredmeyer` or `qfc`.
+Accounts without a `store` value are Safeway accounts, so existing
+`accounts.toml` files keep working without changes.
 
 #### Migration from legacy ini-style configuration file
 
@@ -203,6 +264,84 @@ enter MFA verification codes. If the sign in page asks for an MFA code,
 safeway-coupons exits with an error message. When this happens, run
 safeway-coupons interactively to refresh your sign in session.
 
+Signing in to Fred Meyer and QFC accounts works differently. See
+[Fred Meyer and QFC (Kroger) notes](#fred-meyer-and-qfc-kroger-notes).
+
+### Fred Meyer and QFC (Kroger) notes
+
+Fred Meyer and QFC are Kroger family stores which share Kroger's website
+platform, so safeway-coupons handles both the same way.
+
+**Status:** Fred Meyer and QFC support is new. Loading the coupons and sign in
+pages and listing coupons have been tested against both live sites, but signing
+in, clipping coupons, and how long a saved sign in session lasts (including
+across browser restarts) have not yet been confirmed with a real account.
+
+#### Bot protection
+
+These sites are protected by Akamai bot protection, which blocks ordinary HTTP
+clients. Unlike Safeway, where coupons are clipped with HTTP requests after
+signing in, every request to list or clip Fred Meyer and QFC coupons is made
+from within the signed in page in Google Chrome, which stays open for the whole
+run. Requests may still be refused based on your IP's reputation or how many
+requests are made. If safeway-coupons reports that the store refused requests,
+try again later.
+
+#### Signing in
+
+The first sign in is easiest with the browser window visible:
+
+```sh
+safeway-coupons --login-only --no-headless
+```
+
+safeway-coupons fills in the sign in form and checks "Keep me signed in", so
+later runs can reuse the signed in session saved in the account's persistent
+browser profile (see [Data storage](#data-storage)). If the site still
+remembers the sign in, it signs in again without showing the form. If the site
+asks for any verification, such as a code sent by email, complete it in the
+browser window, then press Enter in the terminal when prompted. If the account
+has no saved password, type the password in the browser window instead.
+
+Clipping needs a loyalty card on the account. If the account has none,
+safeway-coupons exits with an error saying so.
+
+Coupons are listed for the store selected on your account. If safeway-coupons
+reports that it is unable to determine the selected store, choose a store on
+the site in the browser window during `--login-only --no-headless`.
+
+When the saved session expires, safeway-coupons signs in again using the saved
+password. If the site asks for verification, or the account has no saved
+password, the run exits with an error. When this happens, run
+`safeway-coupons --login-only --no-headless` again.
+
+To check whether each account is still signed in, without signing in, run:
+
+```sh
+safeway-coupons --login-only --pretend
+```
+
+#### Coupon limit and clipping order
+
+A Fred Meyer or QFC card holds at most 250 digital coupons at a time (expired
+and redeemed coupons don't count toward the limit). To make the most of the
+limit, coupons worth a dollar amount off are clipped first, highest value
+first. Other offers, such as sale prices, fuel points and percent off coupons,
+are clipped after them, and coupons only for Boost members are tried last.
+Expired coupons and coupons the site says can't be added to your card are
+skipped. Coupons the site turns down when clipping (for example, already
+clipped, no longer available, or Boost only) are logged as skipped and don't
+count as errors.
+
+When the card is full, safeway-coupons stops clipping for that account without
+an error. The summary email says how many coupons were clipped and that the
+card is full. If the card was already full, nothing is clipped and no email is
+sent.
+
+If clipping stops partway because of an error, such as the sign in session
+expiring or the store refusing requests, the error email lists the coupons that
+were clipped before the error.
+
 ### Data storage
 
 Local data storage defaults to these locations:
@@ -217,6 +356,72 @@ To view local data storage locations, run:
 ```sh
 safeway-coupons storage list
 ```
+
+### Running on Windows
+
+safeway-coupons runs on Windows with [Google Chrome][google-chrome] installed.
+Install it with [`uv`][uv-tool] by running this in a git checkout of this fork:
+
+```sh
+uv tool install .
+```
+
+`uv tool install` places `safeway-coupons.exe` in uv's tool executables
+directory. To see this directory, run `uv tool dir --bin`. If `safeway-coupons`
+isn't found afterward, run `uv tool update-shell` and open a new terminal.
+
+Add accounts and sign in from PowerShell or Command Prompt as described above,
+for example:
+
+```sh
+safeway-coupons accounts add --store fredmeyer
+safeway-coupons --login-only --no-headless
+```
+
+Windows doesn't include `sendmail`, so use `--no-email` (`-n`) when clipping
+coupons on Windows, unless you have a `sendmail` compatible program to pass
+with `--sendmail`.
+
+To clip coupons each day, create a scheduled task with Task Scheduler. For
+example, to run each day at 7:00 AM, run this in Command Prompt or PowerShell,
+replacing `C:\Users\you\.local\bin` with the directory shown by
+`uv tool dir --bin`:
+
+```bat
+schtasks /Create /SC DAILY /TN safeway-coupons /TR "C:\Users\you\.local\bin\safeway-coupons.exe --no-email" /ST 07:00
+```
+
+If the path contains spaces, quote it within the `/TR` value using `\"` in
+Command Prompt, such as
+`/TR "\"C:\Users\First Last\.local\bin\safeway-coupons.exe\" --no-email"`.
+
+To run the task once to try it, and then see its result (`Last Result` is `0`
+when the run succeeded), run:
+
+```bat
+schtasks /Run /TN safeway-coupons
+schtasks /Query /TN safeway-coupons /V /FO LIST
+```
+
+Some notes on scheduled runs:
+
+* A task created this way runs only while you are logged in to Windows, and
+  shows a console window while it runs. To also run while you are logged out,
+  add `/RU <your-windows-username> /RP` to the `schtasks /Create` command,
+  which prompts for your Windows password.
+* A run with `--no-headless` shows a browser window, so it needs you to be
+  logged in to Windows. Scheduled runs which might happen while you are logged
+  out should use the default headless mode.
+* If the computer is asleep or off at the scheduled time, the run is skipped.
+  To run it as soon as possible afterward, open the task in Task Scheduler and
+  enable "Run task as soon as possible after a scheduled start is missed" on
+  the Settings tab.
+* With several accounts, consider adding `--continue-on-error` (`-E`) so an
+  error for one account doesn't stop clipping for the others.
+* With `--no-email`, a scheduled run's output is lost when its console window
+  closes. To keep a log, run it through `cmd /c` and redirect the output, for
+  example
+  `/TR "cmd /c C:\Users\you\.local\bin\safeway-coupons.exe --no-email >> C:\Users\you\safeway-coupons.log 2>&1"`.
 
 ## Installation and usage with Docker Compose
 
@@ -244,6 +449,11 @@ volumes:
 ```
 
 With this example, account configuration is stored at `./config/accounts.toml`.
+
+The published `ghcr.io/smkent/safeway-coupons` image is built from upstream
+safeway-coupons, which supports Safeway only. To use this fork's Fred Meyer and
+QFC support with Docker, build the container locally from this fork (see
+[Building a container locally](#building-a-container-locally-with-docker-compose)).
 
 ### Accounts configuration
 
