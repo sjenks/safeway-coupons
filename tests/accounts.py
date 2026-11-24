@@ -45,3 +45,19 @@ LEGACY_ACCOUNTS = {
         ),
     ),
 }
+
+
+STORES_ACCOUNTS_TOML = f"""\
+[accounts.ness]
+username = "ness@onett.example"
+password = "{Password.encode("pk_fire")}"
+
+[accounts.paula]
+store = "fredmeyer"
+username = "paula@twoson.example"
+password = "{Password.encode("pk_freeze")}"
+
+[accounts.jeff]
+store = "QFC"
+username = "jeff@winters.example"
+"""

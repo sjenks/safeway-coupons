@@ -1,0 +1,409 @@
+[
+  {
+    "addedToCard": false,
+    "brand": "Other",
+    "canBeAddedToCard": true,
+    "canBeRemoved": true,
+    "cashbackCashoutType": "",
+    "categories": [
+      "General"
+    ],
+    "clickListCoupon": true,
+    "displayDescription": "$30 off Your First Pickup or Delivery Order of $75 or more               ",
+    "displayEndDate": "2026-12-15T23:59:59Z",
+    "displayStartDate": "2026-11-17T00:00:00Z",
+    "enabled": "Y",
+    "expirationDate": "2026-12-15T23:59:59Z",
+    "filterGroups": [
+      "RGVwYXJ0bWVudHM=_R2VuZXJhbA==",
+      "U3BlY2lhbCBTYXZpbmdz_Q0w="
+    ],
+    "id": "4259309",
+    "offerId": "8590ba4c-26dd-4550-910c-c88f13b158fd",
+    "isSharable": false,
+    "krogerCouponNumber": "800000274122",
+    "lastRedemptionDate": "",
+    "longDescription": "Subject to change at any time. Times are not guaranteed and may vary by location. Other restrictions may apply.        ",
+    "modalities": [
+      "DELIVERY",
+      "PICKUP"
+    ],
+    "popularitySortRank": 12,
+    "projection": "coupons.compact",
+    "redemptionsAllowed": 1,
+    "relevanceSortRank": 1,
+    "requirementDescription": "Valid now through December 15, 2026, when you spend $75 or more on pickup and delivery, where available. Minimum purchase requirement must be met after all other sales, discounts, promotions, and coupons are applied. To be eligible for this coupon, coupon must be clipped and redeemed (i.e., order must be received via pickup or delivery order) by December 15, 2026, at 11:59pm PT. Not valid on in-store, or purchases from third-party sites or apps, such as Instacart, DoorDash or UberEats. Cannot be shared, redeemable by original recipient only. Limit of one (1) offer per household. Alcohol, tobacco products, fuel, money orders, taxes, postage stamps, gift cards/certificates, lottery, promotional tickets, CRV, Prescriptions and guest or customer services/fees, or pickup or delivery fees do not qualify toward minimum purchase amount. May not be redeemable for cash or gift cards, is non-refundable and may not be applied toward previous purchases.                       ",
+    "requirementQuantity": 1,
+    "requirements": [
+      {
+        "id": "732964",
+        "type": "POINTS",
+        "amount": 1,
+        "points": {
+          "id": "776"
+        }
+      },
+      {
+        "id": "732963",
+        "type": "QUANTITY",
+        "amount": 1
+      }
+    ],
+    "savings": 30,
+    "shortDescription": "$30 off Your First Pickup or Delivery Order of $75 or more               ",
+    "specialSavings": [
+      {
+        "name": "CL",
+        "displayName": "Pickup & Delivery Only",
+        "description": "Pickup & Delivery Only",
+        "displayOrder": 4,
+        "startDate": "2017-04-16T04:00:00Z",
+        "endDate": "2124-12-31T05:00:00Z"
+      }
+    ],
+    "status": "unclipped",
+    "title": "Save $30.00 When You Spend $75.00",
+    "totalDownloads": 0,
+    "type": "STANDARD",
+    "value": 30,
+    "flexRetailerCouponId": "",
+    "relativePopularityScore": 71
+  },
+  {
+    "addedToCard": false,
+    "brand": "Hellmann's",
+    "canBeAddedToCard": true,
+    "canBeRemoved": true,
+    "cashbackCashoutType": "",
+    "categories": [
+      "General"
+    ],
+    "clickListCoupon": false,
+    "displayDescription": "Save $2.00 on Hellmann's",
+    "displayEndDate": "2026-12-02T23:59:00Z",
+    "displayStartDate": "2026-11-18T00:00:00Z",
+    "enabled": "Y",
+    "expirationDate": "2026-12-09T23:59:00Z",
+    "filterGroups": [
+      "RGVwYXJ0bWVudHM=_R2VuZXJhbA==",
+      "U3BlY2lhbCBTYXZpbmdz_R2VuZXJhbCBTYXZpbmdz"
+    ],
+    "id": "4245886",
+    "offerId": "b5d93303-6820-4096-b1b4-d1a68622c21b",
+    "isSharable": false,
+    "krogerCouponNumber": "800000267150",
+    "lastRedemptionDate": "",
+    "longDescription": "LIMIT ONE (1) COUPON PER PURCHASE on products and quantity specified.  Void if reproduced, transferred, used to purchase products for resale or where prohibited/regulated by law.  Coupon value may not exceed value of item purchased. NO CASH BACK. Consumer pays sales tax.  Redeemable at participating retail stores.  Valid only in the U.S. NOT VALID IN PUERTO RICO.  Retailer:  Unilever, Inc. 1370, NCH Marketing Services, P.O. Box 880001, El Paso, TX 88588-0001 will reimburse the face value of this coupon, plus 8c, if submitted in compliance with our redemption policy, available upon request.  Cash value 1/100th of 1c.  Any use of this coupon not specified herein constitutes fraud. © 2026 UNILEVER..",
+    "modalities": [
+      "PICKUP",
+      "IN_STORE",
+      "DELIVERY"
+    ],
+    "popularitySortRank": 8,
+    "projection": "coupons.compact",
+    "redemptionsAllowed": 1,
+    "relevanceSortRank": 17,
+    "requirementDescription": "when you buy ONE (1) Hellmann's",
+    "requirementQuantity": 1,
+    "requirements": [
+      {
+        "id": "1",
+        "type": "QUANTITY",
+        "amount": 1
+      }
+    ],
+    "savings": 2,
+    "shortDescription": "Save $2.00 on Hellmann's",
+    "specialSavings": [
+      {
+        "name": "General Savings",
+        "displayName": "General Savings",
+        "displayOrder": 2,
+        "description": "Coupons with no other special savings tags.",
+        "startDate": "",
+        "endDate": ""
+      }
+    ],
+    "status": "unclipped",
+    "title": "Save $2.00",
+    "totalDownloads": 0,
+    "type": "STANDARD",
+    "value": 2,
+    "flexRetailerCouponId": "4245887",
+    "relativePopularityScore": 186
+  },
+  {
+    "addedToCard": false,
+    "brand": "Uber",
+    "canBeAddedToCard": true,
+    "canBeRemoved": true,
+    "cashbackCashoutType": "",
+    "categories": [
+      "Gift Cards"
+    ],
+    "clickListCoupon": false,
+    "displayDescription": "Get 500 POINTS",
+    "displayEndDate": "2026-11-26T23:59:59Z",
+    "displayStartDate": "2026-11-18T00:00:00Z",
+    "enabled": "Y",
+    "expirationDate": "2026-11-26T23:59:59Z",
+    "filterGroups": [
+      "RGVwYXJ0bWVudHM=_R2lmdCBDYXJkcw==",
+      "U3BlY2lhbCBTYXZpbmdz_NFhHQ0VWRU5U",
+      "U3BlY2lhbCBTYXZpbmdz_RXhwaXJpbmcgU29vbg==",
+      "U3BlY2lhbCBTYXZpbmdz_RXhwaXJpbmcgU29vbg=="
+    ],
+    "id": "4259689",
+    "offerId": "588c2204-ce0e-4613-b1e3-6865668077df",
+    "isSharable": true,
+    "krogerCouponNumber": "800000273390",
+    "lastRedemptionDate": "",
+    "longDescription": "Offer valid in-store from 11/18/26 through 11/26/26. Cards have no value until activated. Terms and restrictions apply. This offer excludes the Kroger Family of Companies Gift Cards, Amazon Gift Cards, ALL PREPAID RELOADABLE DEBIT CARDS (GO2bank®, Green Dot®, MoneyPak®, Netspend®), all Mastercard® and Visa® Gift Cards, and fuel retailer gift cards. Wireless Airtime cards are also excluded from this promotion. Coupon download is valid for unlimited uses during the date range specified. Subject to availability. See gift cards for details, terms, conditions and (if applicable) fees. All trademarks are property of their respective owners. Product and offer may not be available in all states. The gift cards featured are not sponsors of this promotion. Offer may be modified or discontinued at any time without notice. To use Sports Betting Cards, you (or your giftee) must be at least 21 years of age and have a sports betting account with one or more sports betting operators whose logos appear on the cards in the USA. FOR ONLINE USE ONLY. One4all and Spafinder® Gift Cards are issued by Pathward®, N.A., Member FDIC. Giving Good™ Gift Cards are curated by Blackhawk Network and issued by Pathward®, N.A., Member FDIC. No cash or ATM access. Game On® Gift Cards are issued by Pathward®, N.A., Member FDIC; distributed and serviced by Blackhawk Network California, Inc. To use this Card, you (or your giftee) must be at least 21 years of age and have a sports betting account with one or more sports betting operators whose logos appear on this card in the USA. FOR ONLINE USE ONLY. No cash or ATM access. Earning and redeeming Points are subject to the Points Program Terms and Conditions.  ",
+    "modalities": [
+      "IN_STORE"
+    ],
+    "popularitySortRank": 13,
+    "projection": "coupons.compact",
+    "redemptionsAllowed": 1,
+    "relevanceSortRank": 78,
+    "requirementDescription": "when you buy $100 or more on participating Uber gift card(s). *Offer valid in-store only 11/18/2026 through 11/26/2026. Limit one coupon use per customer. Coupon valid for one-time use on qualifying item(s) in a transaction. Some restrictions apply.  See store for details.",
+    "requirementQuantity": 100,
+    "requirements": [
+      {
+        "id": "732753",
+        "type": "SPEND",
+        "amount": 100
+      }
+    ],
+    "savings": 500,
+    "shortDescription": "Get 500 POINTS",
+    "specialSavings": [
+      {
+        "name": "4XGCEVENT",
+        "displayName": "4X Gift Card Event",
+        "description": "4X Gift Card Event",
+        "displayOrder": 5,
+        "startDate": "2018-06-06T04:00:00Z",
+        "endDate": "2124-12-31T05:00:00Z"
+      },
+      {
+        "name": "Expiring Soon",
+        "displayName": "Expiring Soon",
+        "displayOrder": 1000,
+        "description": "Coupons nearing their expiration date.",
+        "startDate": "",
+        "endDate": ""
+      }
+    ],
+    "status": "unclipped",
+    "title": "Get 500 POINTS",
+    "totalDownloads": 0,
+    "type": "STANDARD",
+    "value": 500,
+    "flexRetailerCouponId": "",
+    "relativePopularityScore": 151
+  },
+  {
+    "addedToCard": false,
+    "brand": "Other",
+    "canBeAddedToCard": true,
+    "canBeRemoved": true,
+    "cashbackCashoutType": "",
+    "categories": [
+      "General"
+    ],
+    "clickListCoupon": false,
+    "displayDescription": "Get 4x POINTS ",
+    "displayEndDate": "2026-12-01T23:59:59Z",
+    "displayStartDate": "2026-11-11T00:00:00Z",
+    "enabled": "Y",
+    "expirationDate": "2026-12-01T23:59:59Z",
+    "filterGroups": [
+      "RGVwYXJ0bWVudHM=_R2VuZXJhbA==",
+      "U3BlY2lhbCBTYXZpbmdz_NFhHQ0VWRU5U"
+    ],
+    "id": "4257003",
+    "offerId": "9fb2a7ab-a61a-4613-a7c5-f85da6bd499d",
+    "isSharable": true,
+    "krogerCouponNumber": "800000273398",
+    "lastRedemptionDate": "",
+    "longDescription": "Offer valid in-store from 11/11/26 through 12/1/26. Cards have no value until activated. Terms and restrictions apply. This offer excludes the Kroger Family of Companies Gift Cards, Amazon Gift Cards, ALL PREPAID RELOADABLE DEBIT CARDS (GO2bank®, Green Dot®, MoneyPak®, Netspend®), all Mastercard® and Visa® Gift Cards, and fuel retailer gift cards. Wireless Airtime cards are also excluded from this promotion. Coupon download is valid for unlimited uses during the date range specified. Subject to availability. See gift cards for details, terms, conditions and (if applicable) fees. All trademarks are property of their respective owners. Product and offer may not be available in all states. The gift cards featured are not sponsors of this promotion. Offer may be modified or discontinued at any time without notice. To use Sports Betting Cards, you (or your giftee) must be at least 21 years of age and have a sports betting account with one or more sports betting operators whose logos appear on the cards in the USA. FOR ONLINE USE ONLY. One4all and Spafinder® Gift Cards are issued by Pathward®, N.A., Member FDIC. Giving Good™ Gift Cards are curated by Blackhawk Network and issued by Pathward®, N.A., Member FDIC. No cash or ATM access. Game On® Gift Cards are issued by Pathward®, N.A., Member FDIC; distributed and serviced by Blackhawk Network California, Inc. To use this Card, you (or your giftee) must be at least 21 years of age and have a sports betting account with one or more sports betting operators whose logos appear on this card in the USA. FOR ONLINE USE ONLY. No cash or ATM access. Earning and redeeming Points are subject to the Points Program Terms and Conditions.  ",
+    "modalities": [
+      "IN_STORE"
+    ],
+    "popularitySortRank": 7,
+    "projection": "coupons.compact",
+    "redemptionsAllowed": -1,
+    "relevanceSortRank": 4,
+    "requirementDescription": "when you buy participating gift card(s). *Offer valid 11/11/2026 through 12/1/2026 on 100’s of gift cards. Excludes the Kroger Family of Companies Gift Cards, Amazon gift cards, and some restrictions apply.  See store for details.                           ",
+    "requirementQuantity": 1,
+    "requirements": [
+      {
+        "id": "732761",
+        "type": "QUANTITY",
+        "amount": 1
+      }
+    ],
+    "savings": 2,
+    "shortDescription": "Get 4x POINTS ",
+    "specialSavings": [
+      {
+        "name": "4XGCEVENT",
+        "displayName": "4X Gift Card Event",
+        "description": "4X Gift Card Event",
+        "displayOrder": 5,
+        "startDate": "2018-06-06T04:00:00Z",
+        "endDate": "2124-12-31T05:00:00Z"
+      }
+    ],
+    "status": "unclipped",
+    "title": "Get 4x POINTS",
+    "totalDownloads": 0,
+    "type": "STANDARD",
+    "value": 2,
+    "flexRetailerCouponId": "",
+    "relativePopularityScore": 242
+  },
+  {
+    "addedToCard": false,
+    "brand": "Kroger Brand",
+    "canBeAddedToCard": true,
+    "canBeRemoved": true,
+    "cashbackCashoutType": "",
+    "categories": [
+      "General"
+    ],
+    "clickListCoupon": false,
+    "displayDescription": "Save 50% on Boost Annual Membership ",
+    "displayEndDate": "2026-11-24T23:59:59Z",
+    "displayStartDate": "2026-11-11T00:00:00Z",
+    "enabled": "Y",
+    "expirationDate": "2026-11-24T23:59:59Z",
+    "filterGroups": [
+      "RGVwYXJ0bWVudHM=_R2VuZXJhbA==",
+      "U3BlY2lhbCBTYXZpbmdz_R2VuZXJhbCBTYXZpbmdz",
+      "U3BlY2lhbCBTYXZpbmdz_RXhwaXJpbmcgU29vbg==",
+      "U3BlY2lhbCBTYXZpbmdz_RXhwaXJpbmcgU29vbg=="
+    ],
+    "id": "4258683",
+    "offerId": "bf00d7fc-0c3f-4ed4-99a1-e8376c2eb4d9",
+    "isSharable": false,
+    "krogerCouponNumber": "800000279228",
+    "lastRedemptionDate": "",
+    "longDescription": "*Offer valid until Tuesday November 24th, 2026, at 11:59pm PT.  May not be combined with Free 30 Day Trial offer or existing Paid Boost Membership.  Void where taxed, prohibited or restricted by law.  Must clip offer to earn discount. Exclusions may apply.  See website for details. ",
+    "modalities": [
+      "PICKUP",
+      "IN_STORE",
+      "DELIVERY"
+    ],
+    "popularitySortRank": 231,
+    "projection": "coupons.compact",
+    "redemptionsAllowed": 1,
+    "relevanceSortRank": 233,
+    "requirementDescription": "when you enroll in an Annual Boost Membership*  *This offer is only available for new Boost members",
+    "requirementQuantity": 1,
+    "requirements": [
+      {
+        "id": "735999",
+        "type": "QUANTITY",
+        "amount": 1
+      }
+    ],
+    "savings": 50,
+    "shortDescription": "Save 50% on Boost Annual Membership ",
+    "specialSavings": [
+      {
+        "name": "General Savings",
+        "displayName": "General Savings",
+        "displayOrder": 2,
+        "description": "Coupons with no other special savings tags.",
+        "startDate": "",
+        "endDate": ""
+      },
+      {
+        "name": "Expiring Soon",
+        "displayName": "Expiring Soon",
+        "displayOrder": 1000,
+        "description": "Coupons nearing their expiration date.",
+        "startDate": "",
+        "endDate": ""
+      }
+    ],
+    "status": "unclipped",
+    "title": "Save 50%",
+    "totalDownloads": 0,
+    "type": "STANDARD",
+    "value": 50,
+    "flexRetailerCouponId": "",
+    "relativePopularityScore": 169
+  },
+  {
+    "addedToCard": false,
+    "brand": "Hidden Valley",
+    "canBeAddedToCard": true,
+    "canBeRemoved": true,
+    "cashbackCashoutType": "",
+    "categories": [
+      "Snacks",
+      "Condiment & Sauces",
+      "Produce",
+      "Baking Goods"
+    ],
+    "clickListCoupon": false,
+    "displayDescription": "Save $0.50 on Hidden Valley",
+    "displayEndDate": "2026-11-29T23:59:00Z",
+    "displayStartDate": "2026-11-20T00:00:00Z",
+    "enabled": "Y",
+    "expirationDate": "2026-12-13T23:59:00Z",
+    "filterGroups": [
+      "RGVwYXJ0bWVudHM=_Q29uZGltZW50ICYgU2F1Y2Vz",
+      "RGVwYXJ0bWVudHM=_QmFraW5nIEdvb2Rz",
+      "RGVwYXJ0bWVudHM=_U25hY2tz",
+      "RGVwYXJ0bWVudHM=_UHJvZHVjZQ==",
+      "U3BlY2lhbCBTYXZpbmdz_R2VuZXJhbCBTYXZpbmdz"
+    ],
+    "id": "4245811",
+    "offerId": "2b9582ff-420b-4614-a148-1b5ca6369c47",
+    "isSharable": false,
+    "krogerCouponNumber": "800000267045",
+    "lastRedemptionDate": "",
+    "longDescription": "CONSUMER: LIMIT ONE COUPON PER PURCHASE of products and quantities stated. LIMIT OF 4 IDENTICAL COUPONS PER HOUSEHOLD PER DAY. Coupons not authorized if purchasing products for resale. Only original coupons accepted. Copying, selling, reposting or auctioning of coupons is prohibited and constitutes fraud. Overage will not be provided in exchange for any coupons (i.e., NO CASH BACK). You pay sales tax. Valid in USA, APOs and FPOs only. Void where taxed, restricted or prohibited. RETAILER: You are authorized to act as our agent to redeem this coupon in accordance with The Clorox Sales Company coupon redemption policy (available upon request). We will reimburse you for face value plus up to $0.12 handling if submitted in accordance with our redemption policy. Send coupons to: The Clorox Company 2122, NCH Marketing Services, P.O. Box 880001, El Paso, TX 88588-0001. The Clorox Company participates in the CIC® Member Coupon Integrity Program.",
+    "modalities": [
+      "PICKUP",
+      "IN_STORE",
+      "DELIVERY"
+    ],
+    "popularitySortRank": 67,
+    "projection": "coupons.compact",
+    "redemptionsAllowed": 1,
+    "relevanceSortRank": 21,
+    "requirementDescription": "Save $0.50 on any ONE (1) Hidden Valley® Ranch Bottle (BHVOR, Ranch With, Plant Powered, Secret Sauce, etc.), Seasonings or Dry Dip Mix, any variety",
+    "requirementQuantity": 1,
+    "requirements": [
+      {
+        "id": "1",
+        "type": "QUANTITY",
+        "amount": 1
+      }
+    ],
+    "savings": 0.5,
+    "shortDescription": "Save $0.50 on Hidden Valley",
+    "specialSavings": [
+      {
+        "name": "General Savings",
+        "displayName": "General Savings",
+        "displayOrder": 2,
+        "description": "Coupons with no other special savings tags.",
+        "startDate": "",
+        "endDate": ""
+      }
+    ],
+    "status": "unclipped",
+    "title": "Save 50¢",
+    "totalDownloads": 0,
+    "type": "STANDARD",
+    "value": 0.5,
+    "flexRetailerCouponId": "4245812",
+    "relativePopularityScore": 202
+  }
+]
