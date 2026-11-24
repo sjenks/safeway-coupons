@@ -27,11 +27,14 @@ def mock_clip() -> Iterator[MagicMock]:
 
 
 def test_no_accounts(
-    main_runner: MainRunner, monkeypatch: pytest.MonkeyPatch
+    main_runner: MainRunner,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog_helper: CapLogHelper,
 ) -> None:
     for kk in [k for k in os.environ if k.startswith("SAFEWAY_")]:
         monkeypatch.delenv(kk)
     main_runner(match=1)
+    assert caplog_helper.messages == ["No accounts configured"]
 
 
 @pytest.mark.parametrize(

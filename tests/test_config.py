@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import pytest
-from pydantic import Field
+from pydantic import Field, ValidationError
 
 from safeway_coupons.account import (
     Account,
@@ -15,6 +15,7 @@ from safeway_coupons.account import (
     NotifyConfig,
 )
 from safeway_coupons.models.config import ConfigFile, ConfigModel
+from tests.accounts import STORES_ACCOUNTS_TOML
 
 if TYPE_CHECKING:
     from tests.utils import CapLogHelper
@@ -240,3 +241,75 @@ def test_save_keeps_table_style() -> None:
         'to = "ness@onett.example"  # Also Ness\n'
         'from = "jeff@winters.example"\n'
     )
+
+
+def test_save_store_only_when_not_default() -> None:
+    AccountsFile(
+        accounts={
+            "ness": Account(name="ness", username="ness@onett.example"),
+            "paula": Account(
+                name="paula",
+                store="fredmeyer",
+                username="paula@twoson.example",
+            ),
+        }
+    ).save()
+    assert AccountsFile.default_path().read_text() == (
+        "[accounts.ness]\n"
+        'username = "ness@onett.example"\n'
+        "\n"
+        "[accounts.paula]\n"
+        'store = "fredmeyer"\n'
+        'username = "paula@twoson.example"\n'
+    )
+    accounts = AccountsFile.load().accounts
+    assert {k: a.store for k, a in accounts.items()} == {
+        "ness": "safeway",
+        "paula": "fredmeyer",
+    }
+
+
+def test_save_safeway_accounts_unchanged(accounts_config: Path) -> None:
+    original = accounts_config.read_text()
+    accounts_file = AccountsFile.load()
+    assert accounts_file.accounts["ness"].store == "safeway"
+    accounts_file.save()
+    assert accounts_config.read_text() == original
+    assert "store" not in original
+
+
+def test_load_stores(tmp_path: Path) -> None:
+    path = tmp_path / "accounts.toml"
+    path.write_text(STORES_ACCOUNTS_TOML)
+    accounts_file = AccountsFile.load(path)
+    accounts = accounts_file.accounts
+    assert {k: a.store for k, a in accounts.items()} == {
+        "ness": "safeway",
+        "paula": "fredmeyer",
+        "jeff": "qfc",
+    }
+    assert [a.store_info.name for a in accounts.values()] == [
+        "Safeway",
+        "Fred Meyer",
+        "QFC",
+    ]
+    accounts_file.save()
+    assert path.read_text() == STORES_ACCOUNTS_TOML.replace(
+        'store = "QFC"', 'store = "qfc"'
+    )
+    assert AccountsFile.load(path).accounts == accounts
+
+
+def test_load_invalid_store() -> None:
+    path = AccountsFile.default_path()
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        "[accounts.paula]\n"
+        'store = "kroger"\n'
+        'username = "paula@twoson.example"\n'
+    )
+    with pytest.raises(
+        ValidationError,
+        match=r"accounts\.paula\.store\n.*must be one of: safeway, fredmeyer",
+    ):
+        AccountsFile.load()
