@@ -19,6 +19,7 @@ class Platform(StrEnum):
     """A family of store websites that share one implementation."""
 
     Safeway = "safeway"
+    Kroger = "kroger"
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,10 @@ class Store:
 
     def client(self, account: Account, *, headless: bool) -> StoreClient[Any]:
         """Return a client for clipping coupons, signing in as needed."""
+        if self.platform == Platform.Kroger:
+            from .kroger.client import KrogerClient  # noqa: PLC0415
+
+            return KrogerClient(account, store=self, headless=headless)
         from .client.client import SafewayClient  # noqa: PLC0415
 
         return SafewayClient(account, headless=headless)
@@ -42,6 +47,13 @@ class Store:
         self, account: Account, *, headless: bool, dry_run: bool
     ) -> None:
         """Sign in, or with `dry_run`, only check for a signed in session."""
+        if self.platform == Platform.Kroger:
+            from .kroger.client import KrogerClient  # noqa: PLC0415
+
+            KrogerClient(
+                account, store=self, headless=headless, dry_run=dry_run
+            ).login()
+            return
         from .client.auth import LoginSession  # noqa: PLC0415
 
         LoginSession(account, headless=headless, dry_run=dry_run)
@@ -55,6 +67,18 @@ STORES: dict[str, Store] = {
             name="Safeway",
             platform=Platform.Safeway,
             site_url="https://www.safeway.com/",
+        ),
+        Store(
+            key="fredmeyer",
+            name="Fred Meyer",
+            platform=Platform.Kroger,
+            site_url="https://www.fredmeyer.com/",
+        ),
+        Store(
+            key="qfc",
+            name="QFC",
+            platform=Platform.Kroger,
+            site_url="https://www.qfc.com/",
         ),
     )
 }
