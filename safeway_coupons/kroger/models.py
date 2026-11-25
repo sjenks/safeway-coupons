@@ -163,8 +163,23 @@ class CouponsPageInfo(Model):
     has_more: bool | None = None
 
 
+class SavingsInfo(Model):
+    clipped_count: int | None = None
+    unclipped_count: int | None = None
+
+
 class CouponsMetaInfo(Model):
     page: CouponsPageInfo = Field(default_factory=CouponsPageInfo)
+    user_savings_info_by_type: dict[str, SavingsInfo] = Field(
+        default_factory=dict
+    )
+
+    @property
+    def clipped_count(self) -> int | None:
+        """Coupons already clipped to the card, if the site says."""
+        return self.user_savings_info_by_type.get(
+            "standard", SavingsInfo()
+        ).clipped_count
 
 
 class CouponsMeta(Model):

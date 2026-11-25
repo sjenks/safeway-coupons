@@ -40,8 +40,10 @@ if TYPE_CHECKING:
 
 COUPONS_API = "/atlas/v1/savings-coupons/v2/coupons"
 CLIP_API = "/atlas/v1/savings-coupons/v1/clip-unclip"
-PAGE_SIZE = 72
-MAX_PAGES = 100
+# The largest page size the site's own pages use, to list coupons with as
+# few requests as possible
+PAGE_SIZE = 200
+MAX_PAGES = 50
 
 ALREADY_CLIPPED = "CouponAlreadyAdded"
 CARD_FULL = "TooManyCouponsOnCard"
@@ -137,14 +139,17 @@ class KrogerClient:
         other accounts.
         """
         coupons: dict[str, Coupon] = {}
-        for page in range(MAX_PAGES):
+        clipped_count: int | None = None
+        offset = 0
+        for _ in range(MAX_PAGES):
+            # Only unclipped coupons, so a card full of clipped coupons doesn't
+            # take extra requests to list
             query = urllib.parse.urlencode(
                 [
                     ("projections", "coupons.compact"),
                     ("filter.status", "unclipped"),
-                    ("filter.status", "active"),
                     ("page.size", str(PAGE_SIZE)),
-                    ("page.offset", str(page * PAGE_SIZE)),
+                    ("page.offset", str(offset)),
                 ]
             )
             response = self.browser.api(
@@ -165,16 +170,28 @@ class KrogerClient:
                 raise BrowserSessionError(
                     message="Unexpected coupon list response"
                 ) from e
-            new = {c.id: c for c in result.data.coupons if c.id not in coupons}
+            page_coupons = result.data.coupons
+            new = {c.id: c for c in page_coupons if c.id not in coupons}
             coupons |= new
+            if clipped_count is None:
+                clipped_count = result.meta.coupons.clipped_count
+            # The site may return fewer coupons than asked for per page, so
+            # page by the number returned, and trust hasMore when it's given
+            offset += len(page_coupons)
+            has_more = result.meta.coupons.page.has_more
             if (
                 not new
-                or len(result.data.coupons) < PAGE_SIZE
-                or result.meta.coupons.page.has_more is False
+                or has_more is False
+                or (has_more is None and len(page_coupons) < PAGE_SIZE)
             ):
                 break
-        clipped = sum(1 for c in coupons.values() if c.added_to_card)
-        log.info("Found %d coupons, %d already clipped", len(coupons), clipped)
+        log.info(
+            "Found %d unclipped coupons%s",
+            len(coupons),
+            ""
+            if clipped_count is None
+            else f", with {clipped_count} already clipped",
+        )
         # Cards hold a limited number of coupons, so clip the best first
         return sorted(
             coupons.values(), key=lambda c: (c.boost_only, -c.amount)
