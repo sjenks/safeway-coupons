@@ -63,15 +63,21 @@ def coupons_response(
     *,
     offset: int = 0,
     has_more: bool | None = None,
+    clipped_count: int | None = None,
 ) -> ApiResponse:
     page: dict[str, Any] = {"offset": offset, "size": len(coupons)}
     if has_more is not None:
         page["hasMore"] = has_more
+    meta: dict[str, Any] = {"page": page}
+    if clipped_count is not None:
+        meta["userSavingsInfoByType"] = {
+            "standard": {"clippedCount": clipped_count}
+        }
     return json_response(
         200,
         {
             "data": {"coupons": coupons},
-            "meta": {"coupons": {"page": page}},
+            "meta": {"coupons": meta},
         },
     )
 
@@ -138,14 +144,15 @@ class FakeKrogerSite:
             return self.list_responses.pop(0)
         offset = 0 if self.ignore_offset else int(request.param("page.offset"))
         size = int(request.param("page.size"))
+        unclipped = [c for c in self.coupons if not c.get("addedToCard")]
+        assert request.param("filter.status") == "unclipped"
         return coupons_response(
-            self.coupons[offset : offset + size],
+            unclipped[offset : offset + size],
             offset=offset,
             has_more=(
-                offset + size < len(self.coupons)
-                if self.send_has_more
-                else None
+                offset + size < len(unclipped) if self.send_has_more else None
             ),
+            clipped_count=len(self.coupons) - len(unclipped),
         )
 
     def clip(self, request: ApiRequest) -> ApiResponse:

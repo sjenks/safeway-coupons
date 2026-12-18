@@ -82,10 +82,24 @@ def test_coupon_amount_ranking(coupons: dict[str, Coupon]) -> None:
 @pytest.mark.parametrize(
     ("data", "amount"),
     [
-        pytest.param({"savings": 1.25, "value": 9}, 1.25, id="savings"),
-        pytest.param({"savings": None, "value": 1.5}, 1.5, id="value"),
-        pytest.param({"savings": 0, "value": 0.75}, 0.75, id="zero_savings"),
-        pytest.param({"savings": "2.5"}, 2.5, id="numeric_string"),
+        pytest.param(
+            {"title": "Save $9", "savings": 1.25, "value": 9},
+            1.25,
+            id="savings",
+        ),
+        pytest.param(
+            {"title": "Save $9", "savings": None, "value": 1.5},
+            1.5,
+            id="value",
+        ),
+        pytest.param(
+            {"title": "Save $9", "savings": 0, "value": 0.75},
+            0.75,
+            id="zero_savings",
+        ),
+        pytest.param(
+            {"title": "Save $9", "savings": "2.5"}, 2.5, id="numeric_string"
+        ),
         pytest.param(
             {"title": "Save $3.00 on 2", "savings": "n/a", "value": None},
             3.0,

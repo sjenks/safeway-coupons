@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-import logging
 from typing import TYPE_CHECKING, Any, NoReturn
 from unittest.mock import MagicMock, call
 
 import pytest
 
 from safeway_coupons.brands import Brand
-from safeway_coupons.console import MAIN_LOGGER
 from safeway_coupons.errors import (
     AuthenticationFailure,
     BrowserSessionError,
@@ -15,10 +13,16 @@ from safeway_coupons.errors import (
     ClipLimitReached,
     MultiFactorAuthenticationRequired,
     NotSignedIn,
+    OfferUnavailable,
 )
 from safeway_coupons.kroger import client as client_module
 from safeway_coupons.kroger.browser import ApiResponse
-from safeway_coupons.kroger.client import CLIP_API, COUPONS_API, KrogerClient
+from safeway_coupons.kroger.client import (
+    CLIP_API,
+    CLIP_CALL_ORIGIN,
+    COUPONS_API,
+    KrogerClient,
+)
 from safeway_coupons.kroger.models import Coupon
 from safeway_coupons.stores import store_client, store_login
 
@@ -62,8 +66,7 @@ def test_offers_query(
         ApiRequest(
             "GET",
             f"{COUPONS_API}?projections=coupons.compact"
-            "&filter.status=unclipped&filter.status=active"
-            "&page.size=72&page.offset=0",
+            "&filter.status=unclipped&page.size=200&page.offset=0",
         )
     ]
 
@@ -71,29 +74,28 @@ def test_offers_query(
 def test_offers_pagination(
     kroger_client: KrogerClient, kroger_site: FakeKrogerSite
 ) -> None:
-    kroger_site.coupons = coupons(150)
+    kroger_site.coupons = coupons(450)
     with kroger_client as client:
         offers = client.offers()
-    assert [o.id for o in offers] == [str(i) for i in range(150)]
+    assert [o.id for o in offers] == [str(i) for i in range(450)]
     assert [r.param("page.offset") for r in kroger_site.list_requests] == [
         "0",
-        "72",
-        "144",
+        "200",
+        "400",
     ]
     for request in kroger_site.list_requests:
-        assert request.param("page.size") == "72"
+        assert request.param("page.size") == "200"
         assert [v for k, v in request.query if k == "filter.status"] == [
-            "unclipped",
-            "active",
+            "unclipped"
         ]
 
 
 def test_offers_stop_when_has_more_false(
     kroger_client: KrogerClient, kroger_site: FakeKrogerSite
 ) -> None:
-    kroger_site.coupons = coupons(144)
+    kroger_site.coupons = coupons(400)
     with kroger_client as client:
-        assert len(client.offers()) == 144
+        assert len(client.offers()) == 400
     # The second page is full, but the site says there are no more
     assert len(kroger_site.list_requests) == 2
 
@@ -101,26 +103,26 @@ def test_offers_stop_when_has_more_false(
 def test_offers_continue_without_has_more(
     kroger_client: KrogerClient, kroger_site: FakeKrogerSite
 ) -> None:
-    kroger_site.coupons = coupons(144)
+    kroger_site.coupons = coupons(400)
     kroger_site.send_has_more = False
     with kroger_client as client:
-        assert len(client.offers()) == 144
+        assert len(client.offers()) == 400
     # Full pages continue until an empty (short) page
     assert [r.param("page.offset") for r in kroger_site.list_requests] == [
         "0",
-        "72",
-        "144",
+        "200",
+        "400",
     ]
 
 
 def test_offers_stop_when_no_new_coupons(
     kroger_client: KrogerClient, kroger_site: FakeKrogerSite
 ) -> None:
-    kroger_site.coupons = coupons(100)
+    kroger_site.coupons = coupons(300)
     kroger_site.ignore_offset = True
     with kroger_client as client:
         offers = client.offers()
-    assert [o.id for o in offers] == [str(i) for i in range(72)]
+    assert [o.id for o in offers] == [str(i) for i in range(200)]
     assert len(kroger_site.list_requests) == 2
 
 
@@ -147,7 +149,7 @@ def test_offers_max_pages(
     monkeypatch.setattr(client_module, "MAX_PAGES", 3)
     kroger_site.coupons = coupons(1000)
     with kroger_client as client:
-        assert len(client.offers()) == 216
+        assert len(client.offers()) == 600
     assert len(kroger_site.list_requests) == 3
 
 
@@ -168,7 +170,6 @@ def test_offers_sorted_by_amount(
         offers = client.offers()
     # Most valuable first, in the site's order for equal amounts
     assert [o.id for o in offers] == [
-        "clipped",
         "b",
         "e",
         "a",
@@ -191,7 +192,9 @@ def test_offers_log(
     ]
     with kroger_client as client:
         client.offers()
-    assert "Found 3 coupons, 1 already clipped" in caplog.messages
+    assert (
+        "Found 2 unclipped coupons, with 1 already clipped" in caplog.messages
+    )
 
 
 def test_offers_real_coupons(
@@ -235,7 +238,7 @@ def test_offers_not_signed_in(
         ),
         pytest.param(
             ApiResponse(status=403, text="<html>Access Denied</html>"),
-            "Unable to list coupons: HTTP 403",
+            "Unable to list coupons: HTTP 403 Access Denied",
             id="403_html",
         ),
         pytest.param(
@@ -271,10 +274,6 @@ def test_offers_http_error(
         pytest.param(ApiResponse(status=200, text="<html>"), id="not_json"),
         pytest.param(ApiResponse(status=200, text=""), id="empty"),
         pytest.param(json_response(200, ["coupons"]), id="not_object"),
-        pytest.param(
-            json_response(200, {"data": {"coupons": [{"title": "No ID"}]}}),
-            id="invalid_coupon",
-        ),
     ],
 )
 def test_offers_invalid_response(
@@ -290,6 +289,31 @@ def test_offers_invalid_response(
         client.offers()
     assert str(exc_info.value) == "Unexpected coupon list response"
     assert exc_info.value.__cause__ is not None
+
+
+def test_offers_skips_coupons_without_id(
+    kroger_client: KrogerClient, kroger_site: FakeKrogerSite
+) -> None:
+    kroger_site.list_responses = [
+        json_response(
+            200, {"data": {"coupons": [{"title": "No ID"}, coupon("1")]}}
+        )
+    ]
+    with kroger_client as client:
+        assert [o.id for o in client.offers()] == ["1"]
+
+
+def test_offers_boost_only_last(
+    kroger_client: KrogerClient, kroger_site: FakeKrogerSite
+) -> None:
+    kroger_site.coupons = [
+        coupon("boost", 5, specialSavings=[{"name": "BME"}]),
+        coupon("points", 500, title="Get 500 POINTS"),
+        coupon("dollar", 1),
+    ]
+    with kroger_client as client:
+        offers = client.offers()
+    assert [o.id for o in offers] == ["dollar", "points", "boost"]
 
 
 # Clipping coupons
@@ -311,6 +335,7 @@ def test_clip(
         "POST",
         CLIP_API,
         data={"action": "CLIP", "couponId": "4245811"},
+        call_origin=CLIP_CALL_ORIGIN,
     )
 
 
@@ -346,16 +371,38 @@ def test_clip_ok(
     ],
 )
 def test_clip_already_clipped(
-    caplog: pytest.LogCaptureFixture,
     kroger_client: KrogerClient,
     kroger_site: FakeKrogerSite,
     response: ApiResponse,
 ) -> None:
-    caplog.set_level(logging.DEBUG, logger=MAIN_LOGGER)
     kroger_site.clip_responses["1"] = response
-    with kroger_client as client:
+    with kroger_client as client, pytest.raises(OfferUnavailable) as exc_info:
         client.clip(offer())
-    assert "Coupon 1 was already clipped" in caplog.messages
+    assert exc_info.value.message == "already clipped"
+
+
+@pytest.mark.parametrize(
+    ("code", "boost_only"),
+    [
+        ("CouponNotAvailable", False),
+        ("CouponExpired", False),
+        ("CantLoadCoupon", False),
+        ("SomethingElse", True),
+    ],
+)
+def test_clip_unavailable(
+    kroger_client: KrogerClient,
+    kroger_site: FakeKrogerSite,
+    code: str,
+    *,
+    boost_only: bool,
+) -> None:
+    kroger_site.clip_responses["1"] = error_response(422, code)
+    special = [{"name": "BME"}] if boost_only else []
+    coupon_offer = Coupon.model_validate(coupon("1", specialSavings=special))
+    with kroger_client as client, pytest.raises(OfferUnavailable) as exc_info:
+        client.clip(coupon_offer)
+    assert exc_info.value.message == f"HTTP 422 {code}"
 
 
 @pytest.mark.parametrize(
@@ -417,7 +464,8 @@ def test_clip_not_signed_in(
     [
         pytest.param(
             ApiResponse(status=403, text="<html>Access Denied</html>"),
-            "Fred Meyer refused requests (HTTP 403). Try again later.",
+            "Fred Meyer refused requests (HTTP 403 Access Denied)."
+            " Try again later.",
             id="403",
         ),
         pytest.param(
@@ -457,8 +505,8 @@ def test_clip_blocked(
             id="404",
         ),
         pytest.param(
-            error_response(422, "CouponExpired", "Coupon has expired"),
-            "HTTP 422 CouponExpired: Coupon has expired",
+            error_response(422, "InvalidCoupon", "Coupon is invalid"),
+            "HTTP 422 InvalidCoupon: Coupon is invalid",
             id="422_other",
         ),
         pytest.param(
@@ -468,7 +516,7 @@ def test_clip_blocked(
         ),
         pytest.param(
             ApiResponse(status=503, text="<html>Unavailable</html>"),
-            "HTTP 503",
+            "HTTP 503 Unavailable",
             id="503_html",
         ),
     ],
@@ -572,7 +620,8 @@ def test_context_manager_browser_start_error(
     assert exc_info.value.attachments == [screenshot]
     assert exc_info.value.__cause__ is error
     mock_kroger_browser.sign_in.assert_not_called()
-    mock_kroger_browser.exit.assert_called_once()
+    # A session which fails to start closes itself
+    mock_kroger_browser.exit.assert_not_called()
 
 
 def _mfa_error(account: Account, attachments: list[Path]) -> Exception:
