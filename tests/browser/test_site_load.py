@@ -3,15 +3,15 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+import pytest
 from patchright.sync_api import Error as PlaywrightError
 from patchright.sync_api import Page
 
-from safeway_coupons.client.browser import SITE_URL
+from safeway_coupons.brands import Brand
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    import pytest
     from patchright.sync_api import Response
 
     from tests.utils import CapLogHelper, MainRunner, MockMail
@@ -19,32 +19,54 @@ if TYPE_CHECKING:
     from .conftest import MockSite
 
 
+SITE_URL = f"{Brand.Safeway.origin}/"
+
+
+@pytest.mark.usefixtures("accounts_toml")
 def test_site_load_failure_emails_screenshot(
-    main_runner: MainRunner,
-    accounts_config: Path,
-    mail: MockMail,
-    mock_site: MockSite,
+    main_runner: MainRunner, mail: MockMail, mock_site: MockSite
 ) -> None:
-    main_runner("-c", str(accounts_config), match=1)
+    main_runner(match=1)
     assert mock_site.requests
     assert len(mail.messages) == 1
     assert mail.screenshot(mail.messages[0]).startswith(b"\x89PNG")
 
 
+@pytest.mark.parametrize(
+    ("brand", "site_url"),
+    [
+        pytest.param(None, "https://www.safeway.com/", id="default"),
+        pytest.param(
+            "albertsons", "https://www.albertsons.com/", id="albertsons"
+        ),
+    ],
+)
 def test_site_load_failure_logs_failed_requests(
-    main_runner: MainRunner, accounts_config: Path, caplog_helper: CapLogHelper
+    main_runner: MainRunner,
+    accounts_toml: Path,
+    caplog_helper: CapLogHelper,
+    mock_site: MockSite,
+    brand: str | None,
+    site_url: str,
 ) -> None:
-    main_runner("-c", str(accounts_config), "--verbose", match=1)
+    if brand:
+        accounts_toml.write_text(
+            accounts_toml.read_text().replace(
+                "[accounts.ness]", f'[accounts.ness]\nbrand = "{brand}"', 1
+            )
+        )
+    main_runner("-a", "ness", "--verbose", match=1)
     records = caplog_helper.match_records("Request failed")
     assert all(r.levelno == logging.DEBUG for r in records)
     assert caplog_helper.match_records(
-        f" document   GET  {SITE_URL} (net::ERR_FAILED)"
+        f" document   GET  {site_url} (net::ERR_FAILED)"
     )
+    assert mock_site.requests[0] == site_url
 
 
+@pytest.mark.usefixtures("accounts_toml")
 def test_site_load_failure_logs_pending_requests(
     main_runner: MainRunner,
-    accounts_config: Path,
     caplog_helper: CapLogHelper,
     mock_site: MockSite,
     monkeypatch: pytest.MonkeyPatch,
@@ -69,7 +91,7 @@ def test_site_load_failure_logs_pending_requests(
         raise PlaywrightError("Navigation failed")
 
     monkeypatch.setattr(Page, "goto", goto)
-    main_runner("-c", str(accounts_config), "--verbose", match=1)
+    main_runner("--verbose", match=1)
     [record] = caplog_helper.match_records("page requests were still pending")
     assert record.levelno == logging.DEBUG
     _, *pending = record.getMessage().splitlines()

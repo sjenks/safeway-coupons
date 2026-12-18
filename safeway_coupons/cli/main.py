@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import shlex
+import sys
 from pathlib import Path  # noqa: TC003
 from typing import Annotated
 
-from typer import Context, Exit, Option
+from typer import Context, Exit, Option, echo
 
 from safeway_coupons import version as package_version
 from safeway_coupons.account import AccountsFile
@@ -13,16 +14,24 @@ from safeway_coupons.console import console, log
 from safeway_coupons.dirs import dirs
 
 from .accounts import cli as cli_accounts
+from .brands import cli as cli_brands
+from .browser import cli as cli_browser
 from .cli import CLI, CLIContext
 from .storage import cli as cli_storage
 
 cli = CLI(
-    help='Automatic coupon clipper for "Safeway for U" coupons',
+    help=(
+        "Automatic coupon clipper for Safeway and other Albertsons Companies"
+        " stores, Fred Meyer and QFC"
+    ),
     invoke_without_command=True,
 )
 cli.add_typer(cli_accounts)
 cli.add_typer(cli_accounts, name="account", hidden=True)
+cli.add_typer(cli_brands)
+cli.add_typer(cli_brands, name="brand", hidden=True)
 cli.add_typer(cli_storage)
+cli.add_typer(cli_browser)
 
 
 class HelpPanel:
@@ -52,12 +61,28 @@ def setup(
     debug: Annotated[
         int, Option("-d", "--debug", count=True, hidden=True)
     ] = 0,
+    no_email: Annotated[
+        bool,
+        Option("--no-email", show_default=False, hidden=True),
+    ] = False,
     verbose: Annotated[
         int,
         Option(
             "-v", "--verbose", count=True, help="Increase logging verbosity."
         ),
     ] = 0,
+    account_names: Annotated[
+        list[str] | None,
+        Option(
+            "-a",
+            "--account",
+            metavar="<str>",
+            envvar="SAFEWAY_COUPONS_ACCOUNTS",
+            show_default="All accounts",
+            show_envvar=False,
+            help="Account name (may be used multiple times).",
+        ),
+    ] = None,
     max_clip_count: Annotated[
         int,
         Option(
@@ -66,15 +91,15 @@ def setup(
             help="Maximum number of coupons to clip (default 0 means all).",
         ),
     ] = 0,
-    send_email: Annotated[
-        bool,
+    notify: Annotated[
+        bool | None,
         Option(
-            " /-n",
-            " /--no-email",
-            show_default=False,
-            help="Don't send results email.",
+            "-N/-n",
+            "--notify/--no-notify",
+            show_default="Notify when run non-interactively",
+            help="Send results notification (email).",
         ),
-    ] = True,
+    ] = None,
     dry_run: Annotated[
         bool,
         Option(
@@ -162,8 +187,12 @@ def setup(
         )
     if ctx.invoked_subcommand:
         return
+    if no_email:
+        log.warning("--no-email is deprecated, use -n/--no-notify instead")
+    if notify is None:
+        notify = not sys.stdin.isatty()
     SafewayCoupons(
-        send_email=send_email,
+        send_email=notify and not no_email,
         sendmail=shlex.split(sendmail) if sendmail else None,
         sleep_level=sleep_level,
         dry_run=dry_run,
@@ -172,9 +201,10 @@ def setup(
         headless=headless,
         accounts_config=accounts_config,
         login_only=login_only,
+        account_names=account_names or (),
     )()
 
 
 @cli.command(help=f"Show version ({package_version}) and exit.")
 def version() -> None:
-    print(package_version)  # noqa: T201
+    echo(package_version)

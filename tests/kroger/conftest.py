@@ -6,10 +6,10 @@ from unittest.mock import PropertyMock, patch
 import pytest
 
 from safeway_coupons.account import Account, EmailConfig, NotifyConfig
+from safeway_coupons.brands import Brand
 from safeway_coupons.kroger.browser import KrogerBrowserSession
 from safeway_coupons.kroger.client import KrogerClient
 from safeway_coupons.models.fields import Password
-from safeway_coupons.stores import STORES
 
 from .utils import FakeKrogerSite, KrogerBrowserMock
 
@@ -39,7 +39,7 @@ def no_browser_launch() -> Iterator[None]:
 def kroger_account() -> Account:
     return Account(
         name="ness",
-        store="fredmeyer",
+        brand=Brand.FredMeyer,
         username="ness@onett.example",
         password=Password.encode("pk_fire"),
         notify=NotifyConfig(
@@ -102,4 +102,4 @@ def mock_kroger_browser(
 def kroger_client(
     kroger_account: Account, mock_kroger_browser: KrogerBrowserMock
 ) -> KrogerClient:
-    return KrogerClient(kroger_account, store=STORES["fredmeyer"])
+    return KrogerClient(kroger_account)

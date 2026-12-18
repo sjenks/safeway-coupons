@@ -14,8 +14,8 @@ from safeway_coupons.account import (
     EmailConfig,
     NotifyConfig,
 )
+from safeway_coupons.brands import Brand
 from safeway_coupons.models.fields import Password
-from tests.accounts import LEGACY_ACCOUNTS, LEGACY_ACCOUNTS_INI
 from tests.utils import CapLogHelper, MainRunner, MockDirs
 
 from .utils import ExpectedOutput
@@ -26,7 +26,26 @@ if TYPE_CHECKING:
     from .utils import OutputTest
 
 
-STORE_PROMPT = "Store [safeway/fredmeyer/qfc] (safeway): "
+LEGACY_ACCOUNTS = {
+    "ness@onett.example": Account(
+        brand=Brand.Safeway,
+        name="ness@onett.example",
+        username="ness@onett.example",
+        password=Password.encode("pk_fire!"),
+        notify=NotifyConfig(email=EmailConfig(mail_from="ness@onett.example")),
+    ),
+    "paula@twoson.example": Account(
+        brand=Brand.Safeway,
+        name="paula@twoson.example",
+        username="Paula@twoson.example",
+        password=Password.encode("pk_freeze"),
+        notify=NotifyConfig(
+            email=EmailConfig(
+                to="ness@onett.example", mail_from="ness@onett.example"
+            )
+        ),
+    ),
+}
 
 
 @pytest.fixture(params=["account", "accounts"])
@@ -46,20 +65,23 @@ def mock_dirs_type(request: pytest.FixtureRequest) -> MockDirs.Type:
 
 
 @pytest.fixture
-def legacy_config(tmp_path: Path) -> Path:
-    path = tmp_path / "legacy_accounts"
-    path.write_text(LEGACY_ACCOUNTS_INI)
-    return path
+def accounts_toml_single_account(accounts_toml: Path) -> Path:
+    """accounts.toml with ness, which has saved state, and paula."""
+    config = AccountsFile.load(accounts_toml)
+    del config.accounts["paula"]
+    config.save()
+    return accounts_toml
 
 
 @pytest.fixture
-def renamable_account(accounts_config: Path, account: Account) -> Account:
+def renamable_account(accounts_toml: Path) -> Account:
     """accounts.toml with ness, which has saved state, and paula."""
-    config = AccountsFile.load(accounts_config)
+    config = AccountsFile.load(accounts_toml)
     config.accounts["paula"] = Account(
         name="paula", username="paula@twoson.example"
     )
     config.save()
+    account = config.accounts["ness"]
     with account.lock:
         (account.state_dir / "state.json").write_text("{}")
     return account
@@ -87,12 +109,12 @@ def test_accounts_list(
             "ness@onett.example": Account(
                 name="ness@onett.example",
                 username="ness@onett.example",
-                password=Password.encode("pk_fire"),
+                password=Password.encode("pk_fire!"),
                 notify=None,
             ),
             "paula@twoson.example": Account(
                 name="paula@twoson.example",
-                store="fredmeyer",
+                brand="albertsons",
                 username="paula@twoson.example",
                 password=None,
                 notify=NotifyConfig(
@@ -101,12 +123,6 @@ def test_accounts_list(
                         to="ness@onett.example",
                     )
                 ),
-            ),
-            "jeff": Account(
-                name="jeff",
-                store="qfc",
-                username="jeff@winters.example",
-                password=Password.encode("bottle_rocket"),
             ),
         }
     )
@@ -131,7 +147,7 @@ def test_accounts_list_env_account(
     accounts_command: str,
 ) -> None:
     monkeypatch.setenv("SAFEWAY_ACCOUNT_USERNAME", "paula@twoson.example")
-    monkeypatch.setenv("SAFEWAY_ACCOUNT_PASSWORD", "pk_fire")
+    monkeypatch.setenv("SAFEWAY_ACCOUNT_PASSWORD", "pk_fire!")
     main_runner(accounts_command, "list", match=1)
     assert (
         "Account configured with environment variables"
@@ -174,18 +190,18 @@ def test_accounts_add_invalid_name(
             ),
         ]
     )
-    output_test(accounts_command, "add", "--", name, match=1)
+    output_test(accounts_command, "add", "--", "safeway", name, match=1)
     assert not AccountsFile.default_path().exists()
 
 
 @pytest.mark.parametrize("name", ["ness", "Ness"])
 def test_accounts_add_new_file(
     output_test: OutputTest,
-    monkeypatch: pytest.MonkeyPatch,
+    mock_getpass: MagicMock,
     accounts_command: str,
     name: str,
 ) -> None:
-    monkeypatch.setattr("getpass.getpass", lambda *_, **__: "pk_fire")
+    mock_getpass.side_effect = ["pk_fire!"] * 2
     output_test.expected = ExpectedOutput(
         stdout="Sign in password: Confirm password: ",
         logs=['Account "ness" saved.'],
@@ -193,10 +209,49 @@ def test_accounts_add_new_file(
     output_test(
         accounts_command,
         "add",
+        "safeway",
         name,
         "ness@onett.example",
-        "-s",
-        "safeway",
+        "-t",
+        "",
+        "-f",
+        "",
+    )
+    assert (
+        AccountsFile.default_path()
+        .read_text()
+        .startswith('[accounts.ness]\nbrand = "safeway"\n')
+    )
+    assert AccountsFile.load().accounts == {
+        "ness": Account(
+            brand=Brand.Safeway,
+            name="ness",
+            username="ness@onett.example",
+            password=Password.encode("pk_fire!"),
+        )
+    }
+
+
+@pytest.mark.parametrize(
+    "brand", ["jewelosco", "JewelOsco", "Jewel-Osco", "jewelosco.com"]
+)
+def test_accounts_add_brand(
+    output_test: OutputTest,
+    mock_getpass: MagicMock,
+    accounts_command: str,
+    brand: str,
+) -> None:
+    mock_getpass.side_effect = ["pk_fire!"] * 2
+    output_test.expected = ExpectedOutput(
+        stdout="Sign in password: Confirm password: ",
+        logs=['Account "ness" saved.'],
+    )
+    output_test(
+        accounts_command,
+        "add",
+        brand,
+        "ness",
+        "ness@onett.example",
         "-t",
         "",
         "-f",
@@ -206,73 +261,52 @@ def test_accounts_add_new_file(
         "ness": Account(
             name="ness",
             username="ness@onett.example",
-            password=Password.encode("pk_fire"),
+            password=Password.encode("pk_fire!"),
+            brand=Brand.JewelOsco,
         )
     }
-    # The default store isn't written
-    assert "store" not in AccountsFile.default_path().read_text()
 
 
-@pytest.mark.parametrize(
-    ("option", "value", "store"),
-    [
-        pytest.param("--store", "fredmeyer", "fredmeyer", id="fredmeyer"),
-        pytest.param("-s", "qfc", "qfc", id="qfc"),
-        pytest.param("-s", "FredMeyer", "fredmeyer", id="mixed-case"),
-    ],
-)
-def test_accounts_add_store(
-    output_test: OutputTest,
-    accounts_command: str,
-    option: str,
-    value: str,
-    store: str,
+def test_accounts_add_unknown_brand(
+    main_runner: MainRunner, accounts_command: str
 ) -> None:
-    output_test.expected = ExpectedOutput(
-        stdout="Sign in password: ", logs=['Account "paula" saved.']
-    )
-    output_test(
+    main_runner(
         accounts_command,
         "add",
-        "paula",
-        "paula@twoson.example",
-        option,
-        value,
-        "-t",
-        "",
-        "-f",
-        "",
-    )
-    assert AccountsFile.load().accounts == {
-        "paula": Account(
-            name="paula", store=store, username="paula@twoson.example"
-        )
-    }
-    assert AccountsFile.default_path().read_text() == (
-        f'[accounts.paula]\nstore = "{store}"\n'
-        'username = "paula@twoson.example"\n'
-    )
-
-
-@pytest.mark.parametrize("store", ["kroger", "Fred Meyer", ""])
-def test_accounts_add_invalid_store(
-    output_test: OutputTest, accounts_command: str, store: str
-) -> None:
-    output_test.expected = ExpectedOutput(
-        logs=[
-            f'Invalid store "{store}": must be one of: safeway, fredmeyer, qfc'
-        ]
-    )
-    output_test(
-        accounts_command,
-        "add",
-        "paula",
-        "paula@twoson.example",
-        "--store",
-        store,
-        match=1,
+        "machpizza",
+        "ness",
+        "ness@onett.example",
+        match=2,
     )
     assert not AccountsFile.default_path().exists()
+
+
+def test_accounts_add_prompt_unknown_brand(
+    output_test: OutputTest,
+    mock_getpass: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+    accounts_command: str,
+) -> None:
+    mock_getpass.side_effect = ["pk_fire!"] * 2
+    monkeypatch.setattr(
+        "sys.stdin",
+        io.StringIO("machpizza\nAlbertsons\nness\nness@onett.example\n"),
+    )
+    output_test.expected = ExpectedOutput(
+        stdout=(
+            "Store brand (safeway): Store brand (safeway): "
+            "Account name (will be converted to lower case): "
+            "Sign in email address: "
+            "Sign in password: Confirm password: "
+        ),
+        logs=[
+            "'machpizza' is not a valid brand, use one of: "
+            + ", ".join(repr(b.value) for b in Brand),
+            'Account "ness" saved.',
+        ],
+    )
+    output_test(accounts_command, "add", "-t", "", "-f", "")
+    assert AccountsFile.load().accounts["ness"].brand == Brand.Albertsons
 
 
 def test_accounts_add_no_sign_in_email(
@@ -285,27 +319,26 @@ def test_accounts_add_no_sign_in_email(
         stdout="Sign in email address: ",
         logs=["Sign in email address is required"],
     )
-    output_test(accounts_command, "add", "ness", match=1)
+    output_test(accounts_command, "add", "safeway", "ness", match=1)
     assert not AccountsFile.default_path().exists()
 
 
 def test_accounts_add_existing_file(
     output_test: OutputTest,
-    monkeypatch: pytest.MonkeyPatch,
     mock_getpass: MagicMock,
-    accounts_config: Path,
+    accounts_toml_single_account: Path,
     accounts_command: str,
 ) -> None:
-    ness = AccountsFile.load(accounts_config).accounts["ness"]
-    monkeypatch.setattr("sys.stdin", io.StringIO("\n"))
+    ness = AccountsFile.load(accounts_toml_single_account).accounts["ness"]
     mock_getpass.side_effect = ["pk_freeze", "pk_freeze"]
     output_test.expected = ExpectedOutput(
-        stdout=f"{STORE_PROMPT}Sign in password: Confirm password: ",
+        stdout="Sign in password: Confirm password: ",
         logs=['Account "paula" saved.'],
     )
     output_test(
         accounts_command,
         "add",
+        "safeway",
         "paula",
         "paula@twoson.example",
         "--email-to",
@@ -331,56 +364,39 @@ def test_accounts_add_existing_file(
 @pytest.mark.parametrize("name", ["ness", "Ness"])
 def test_accounts_add_existing_name(
     output_test: OutputTest,
-    accounts_config: Path,
+    accounts_toml: Path,
     accounts_command: str,
     name: str,
 ) -> None:
-    original = accounts_config.read_text()
+    original = accounts_toml.read_text()
     output_test.expected = ExpectedOutput(
         logs=['An account named "ness" is already configured']
     )
     output_test(
-        accounts_command, "add", name, "ninten@podunk.example", match=1
+        accounts_command,
+        "add",
+        "safeway",
+        name,
+        "ninten@podunk.example",
+        match=1,
     )
-    assert accounts_config.read_text() == original
+    assert accounts_toml.read_text() == original
 
 
-@pytest.mark.parametrize(
-    ("store_input", "store_stdout", "store"),
-    [
-        pytest.param("", STORE_PROMPT, "safeway", id="default"),
-        pytest.param("qfc", STORE_PROMPT, "qfc", id="qfc"),
-        pytest.param(
-            "kroger\nfredmeyer",
-            (
-                f"{STORE_PROMPT}Please select one of the available options\n"
-                f"{STORE_PROMPT}"
-            ),
-            "fredmeyer",
-            id="invalid-then-fredmeyer",
-        ),
-    ],
-)
 def test_accounts_add_prompts(
     output_test: OutputTest,
     monkeypatch: pytest.MonkeyPatch,
     accounts_command: str,
-    store_input: str,
-    store_stdout: str,
-    store: str,
 ) -> None:
     monkeypatch.setattr(
         "sys.stdin",
-        io.StringIO(
-            f"Jeff\njeff@winters.example\n{store_input}\n"
-            "ness@onett.example\n\n"
-        ),
+        io.StringIO("\nJeff\njeff@winters.example\nness@onett.example\n\n"),
     )
     output_test.expected = ExpectedOutput(
         stdout=(
+            "Store brand (safeway): "
             "Account name (will be converted to lower case): "
             "Sign in email address: "
-            f"{store_stdout}"
             "Sign in password: "
             "Notification email recipient (optional): "
             "Notification email sender (optional): "
@@ -388,20 +404,22 @@ def test_accounts_add_prompts(
         logs=['Account "jeff" saved.'],
     )
     output_test(accounts_command, "add")
+    assert (
+        AccountsFile.default_path()
+        .read_text()
+        .startswith('[accounts.jeff]\nbrand = "safeway"\n')
+    )
     assert AccountsFile.load().accounts == {
         "jeff": Account(
             name="jeff",
-            store=store,
+            brand=Brand.Safeway,
             username="jeff@winters.example",
             notify=NotifyConfig(email=EmailConfig(to="ness@onett.example")),
         )
     }
-    assert ("store" in AccountsFile.default_path().read_text()) is (
-        store != "safeway"
-    )
 
 
-@pytest.mark.usefixtures("accounts_config")
+@pytest.mark.usefixtures("accounts_toml")
 @pytest.mark.parametrize("name", ["ness", "Ness"])
 def test_accounts_remove(
     output_test: OutputTest, accounts_command: str, name: str
@@ -416,7 +434,7 @@ def test_accounts_remove(
     assert list(AccountsFile.load().accounts) == ["paula"]
 
 
-@pytest.mark.usefixtures("accounts_config")
+@pytest.mark.usefixtures("accounts_toml_single_account")
 def test_accounts_remove_last(
     output_test: OutputTest, accounts_command: str
 ) -> None:
@@ -425,10 +443,11 @@ def test_accounts_remove_last(
     assert not AccountsFile.default_path().exists()
 
 
-@pytest.mark.usefixtures("accounts_config")
+@pytest.mark.usefixtures("accounts_toml")
 def test_accounts_remove_keeps_state(
-    output_test: OutputTest, accounts_command: str, account: Account
+    output_test: OutputTest, accounts_command: str
 ) -> None:
+    account = AccountsFile.load().accounts["ness"]
     with account.lock:
         pass
     output_test.expected = ExpectedOutput(
@@ -462,11 +481,11 @@ def test_accounts_help_with_env_account(
     command: str,
 ) -> None:
     monkeypatch.setenv("SAFEWAY_ACCOUNT_USERNAME", "paula@twoson.example")
-    monkeypatch.setenv("SAFEWAY_ACCOUNT_PASSWORD", "pk_fire")
+    monkeypatch.setenv("SAFEWAY_ACCOUNT_PASSWORD", "pk_fire!")
     main_runner(accounts_command, command, "--help")
 
 
-@pytest.mark.usefixtures("accounts_config")
+@pytest.mark.usefixtures("accounts_toml")
 @pytest.mark.parametrize("command", ["set-password", "password"])
 def test_accounts_set_password(
     output_test: OutputTest,
@@ -475,7 +494,7 @@ def test_accounts_set_password(
     command: str,
 ) -> None:
     value = "pk_thunder"
-    mock_getpass.side_effect = [value, value]
+    mock_getpass.side_effect = [value] * 2
     output_test.expected = ExpectedOutput(
         stdout="Sign in password: Confirm password: ",
         logs=['Account "ness" password set.'],
@@ -488,22 +507,28 @@ def test_accounts_set_password(
     )
 
 
-@pytest.mark.usefixtures("accounts_config")
+@pytest.mark.usefixtures("accounts_toml")
+@pytest.mark.parametrize("command", ["set-password", "password"])
 def test_accounts_set_password_mismatch(
-    output_test: OutputTest, mock_getpass: MagicMock, accounts_command: str
+    output_test: OutputTest,
+    mock_getpass: MagicMock,
+    accounts_command: str,
+    command: str,
 ) -> None:
     mock_getpass.side_effect = ["pk_thunder", "pk__thunder"]
     output_test.expected = ExpectedOutput(
-        stdout="Sign in password: Confirm password: ",
+        stdout="Sign in password: Confirm password: Sign in password: ",
         logs=["Passwords do not match"],
     )
-    output_test(accounts_command, "set-password", "ness", match=1)
-    assert get_saved_password("ness") == "pk_fire"
+    with pytest.raises(StopIteration):
+        output_test(accounts_command, command, "ness", match=1)
+    assert get_saved_password("ness") == "pk_fire!"
 
 
-@pytest.mark.usefixtures("accounts_config")
+@pytest.mark.usefixtures("accounts_toml")
+@pytest.mark.parametrize("command", ["set-password", "password"])
 def test_accounts_set_password_empty(
-    output_test: OutputTest, accounts_command: str
+    output_test: OutputTest, accounts_command: str, command: str
 ) -> None:
     output_test.expected = ExpectedOutput(
         stdout="Sign in password: ",
@@ -515,8 +540,8 @@ def test_accounts_set_password_empty(
             ),
         ],
     )
-    output_test(accounts_command, "set-password", "ness", match=1)
-    assert get_saved_password("ness") == "pk_fire"
+    output_test(accounts_command, command, "ness", match=1)
+    assert get_saved_password("ness") == "pk_fire!"
 
 
 @pytest.mark.parametrize("command", ["set-password", "clear-password"])
@@ -530,7 +555,7 @@ def test_accounts_password_no_account(
     assert not AccountsFile.default_path().exists()
 
 
-@pytest.mark.usefixtures("accounts_config")
+@pytest.mark.usefixtures("accounts_toml_single_account")
 def test_accounts_clear_password(
     output_test: OutputTest, accounts_command: str
 ) -> None:
@@ -576,11 +601,13 @@ def import_log(
 
 
 def test_accounts_import(
-    output_test: OutputTest, accounts_command: str, legacy_config: Path
+    output_test: OutputTest, accounts_command: str, accounts_ini: Path
 ) -> None:
-    output_test.expected = ExpectedOutput(logs=import_log(legacy_config))
-    output_test(accounts_command, "import", str(legacy_config))
+    output_test.expected = ExpectedOutput(logs=import_log(accounts_ini))
+    output_test(accounts_command, "import", str(accounts_ini))
     assert AccountsFile.load().accounts == LEGACY_ACCOUNTS
+    saved = AccountsFile.default_path().read_text()
+    assert saved.count('brand = "safeway"') == len(LEGACY_ACCOUNTS)
 
 
 @pytest.mark.parametrize(
@@ -591,13 +618,13 @@ def test_accounts_import_accounts_config_option(
     output_test: OutputTest,
     monkeypatch: pytest.MonkeyPatch,
     accounts_command: str,
-    legacy_config: Path,
+    accounts_ini: Path,
     *,
     accounts_file_env: bool,
 ) -> None:
     path = AccountsFile.default_path()
     if accounts_file_env:
-        monkeypatch.setenv("SAFEWAY_ACCOUNTS_FILE", str(legacy_config))
+        monkeypatch.setenv("SAFEWAY_ACCOUNTS_FILE", str(accounts_ini))
         next_step = "Remove SAFEWAY_ACCOUNTS_FILE and its volume mount"
     else:
         next_step = "Stop passing -c/--accounts-config"
@@ -607,19 +634,19 @@ def test_accounts_import_accounts_config_option(
                 "-c/--accounts-config is deprecated and will be removed in a"
                 f" future release. Migrate your accounts to {path}."
             ),
-            *import_log(legacy_config),
+            *import_log(accounts_ini),
             (
                 f"Accounts are now configured in {path}. {next_step}"
                 " so it is used."
             ),
         ]
     )
-    output_test("-c", str(legacy_config), accounts_command, "import")
+    output_test("-c", str(accounts_ini), accounts_command, "import")
     assert AccountsFile.load().accounts == LEGACY_ACCOUNTS
 
 
 def test_accounts_import_existing(
-    output_test: OutputTest, accounts_command: str, legacy_config: Path
+    output_test: OutputTest, accounts_command: str, accounts_ini: Path
 ) -> None:
     AccountsFile(
         accounts={
@@ -630,7 +657,7 @@ def test_accounts_import_existing(
     ).save()
     output_test.expected = ExpectedOutput(
         logs=[
-            f"Importing accounts from {legacy_config}",
+            f"Importing accounts from {accounts_ini}",
             (
                 'Not importing account "ness@onett.example", which matches an'
                 " existing account"
@@ -642,7 +669,7 @@ def test_accounts_import_existing(
             "Imported 1 account(s)",
         ]
     )
-    output_test(accounts_command, "import", str(legacy_config))
+    output_test(accounts_command, "import", str(accounts_ini))
     accounts = AccountsFile.load().accounts
     assert accounts["ness@onett.example"].password is None
     assert (
@@ -683,12 +710,12 @@ def test_accounts_import_same_derived_name(
 
 
 def test_accounts_import_dry_run(
-    output_test: OutputTest, accounts_command: str, legacy_config: Path
+    output_test: OutputTest, accounts_command: str, accounts_ini: Path
 ) -> None:
     output_test.expected = ExpectedOutput(
-        logs=import_log(legacy_config, dry_run=True)
+        logs=import_log(accounts_ini, dry_run=True)
     )
-    output_test(accounts_command, "import", "--dry-run", str(legacy_config))
+    output_test(accounts_command, "import", "--dry-run", str(accounts_ini))
     assert not AccountsFile.default_path().exists()
 
 
@@ -710,7 +737,7 @@ def test_accounts_import_accounts_toml_format(
     path = tmp_path / "other_accounts.toml"
     paula = Account(
         name="paula",
-        store="fredmeyer",
+        brand=Brand.Safeway,
         username="paula@twoson.example",
         password=Password.encode("pk_freeze"),
     )
@@ -727,6 +754,11 @@ def test_accounts_import_accounts_toml_format(
     )
     output_test(accounts_command, "import", str(path))
     assert AccountsFile.load().accounts == {"paula": paula}
+    assert (
+        AccountsFile.default_path()
+        .read_text()
+        .startswith('[accounts.paula]\nbrand = "safeway"\n')
+    )
 
 
 def test_accounts_import_env_account(
@@ -734,11 +766,11 @@ def test_accounts_import_env_account(
     caplog_helper: CapLogHelper,
     monkeypatch: pytest.MonkeyPatch,
     accounts_command: str,
-    legacy_config: Path,
+    accounts_ini: Path,
 ) -> None:
     monkeypatch.setenv("SAFEWAY_ACCOUNT_USERNAME", "ness@onett.example")
-    monkeypatch.setenv("SAFEWAY_ACCOUNT_PASSWORD", "pk_fire")
-    main_runner(accounts_command, "import", str(legacy_config), match=1)
+    monkeypatch.setenv("SAFEWAY_ACCOUNT_PASSWORD", "pk_fire!")
+    main_runner(accounts_command, "import", str(accounts_ini), match=1)
     assert (
         "Account configured with environment variables"
         " cannot be used with accounts management commands."
@@ -805,25 +837,6 @@ def test_accounts_rename_keeps_place(
     assert path.read_text() == accounts_toml("paula-again")
 
 
-def test_accounts_rename_keeps_store(
-    output_test: OutputTest, accounts_command: str
-) -> None:
-    paula = Account(name="paula", store="qfc", username="paula@twoson.example")
-    AccountsFile(accounts={"paula": paula}).save()
-    with paula.lock:
-        pass  # Creates the state directory to be moved
-    output_test.expected = ExpectedOutput(
-        logs=['Account "paula" renamed to "polly".']
-    )
-    output_test(accounts_command, "rename", "paula", "polly")
-    assert AccountsFile.load().accounts == {
-        "polly": paula.model_copy(update={"name": "polly"})
-    }
-    assert AccountsFile.default_path().read_text() == (
-        '[accounts.polly]\nstore = "qfc"\nusername = "paula@twoson.example"\n'
-    )
-
-
 def test_accounts_rename_existing_name(
     output_test: OutputTest, accounts_command: str, renamable_account: Account
 ) -> None:
@@ -882,8 +895,8 @@ def test_accounts_rename_locked(
     output_test.expected = ExpectedOutput(
         logs=[
             (
-                "Account ness@onett.example is in use by another process,"
-                " try again later"
+                "Safeway account ness@onett.example is in use"
+                " by another process, try again later"
             ),
         ]
     )

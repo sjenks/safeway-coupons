@@ -36,7 +36,6 @@ if TYPE_CHECKING:
     from patchright.sync_api import Frame, Page, Request, Response
 
     from safeway_coupons.account import Account
-    from safeway_coupons.stores import Store
 
 
 COUPONS_PATH = "/savings/cl/coupons/"
@@ -96,7 +95,6 @@ class ApiResponse:
 @dataclass
 class KrogerBrowserSession(BrowserSession):
     account: Account
-    store: Store
     store_headers: dict[str, str] = field(default_factory=dict, init=False)
     # Status of the page's own last coupon list request, if it made one
     coupons_status: int | None = field(default=None, init=False)
@@ -121,8 +119,12 @@ class KrogerBrowserSession(BrowserSession):
         return self.account.state_subdir / f"browser-{self.channel.lower()}"
 
     @property
+    def site_url(self) -> str:
+        return f"{self.account.brand.origin}/"
+
+    @property
     def coupons_url(self) -> str:
-        return urllib.parse.urljoin(self.store.site_url, COUPONS_PATH)
+        return urllib.parse.urljoin(self.site_url, COUPONS_PATH)
 
     @cached_property
     def page(self) -> Page:
@@ -229,7 +231,8 @@ class KrogerBrowserSession(BrowserSession):
         if self.access_denied():
             raise BrowserSessionError(
                 message=(
-                    f"{self.store.name} denied access to {self.page.url}."
+                    f"{self.account.brand.display_name} denied access to"
+                    f" {self.page.url}."
                     " This is bot protection, which may clear later."
                 )
             )
@@ -271,9 +274,9 @@ class KrogerBrowserSession(BrowserSession):
         if user_info.get("hasLoyaltyCard") is False:
             raise BrowserSessionError(
                 message=(
-                    f"{self.store.name} account {self.account.username} has"
+                    f"{self.account.description} has"
                     " no loyalty card, which is needed to clip coupons. Add"
-                    f" one at {self.store.site_url}"
+                    f" one at {self.site_url}"
                 )
             )
 
@@ -288,7 +291,7 @@ class KrogerBrowserSession(BrowserSession):
         self.coupons_status = None
         self.page.goto(
             urllib.parse.urljoin(
-                self.store.site_url,
+                self.site_url,
                 "/signin?redirectUrl=" + urllib.parse.quote(COUPONS_PATH),
             ),
             wait_until="domcontentloaded",
@@ -372,7 +375,7 @@ class KrogerBrowserSession(BrowserSession):
 
     def on_store_site(self) -> bool:
         host = urllib.parse.urlsplit(self.page.url).hostname or ""
-        return host == self.store.host
+        return host == self.account.brand.host
 
     def signed_in_back_on_store_site(self) -> bool:
         """Whether sign in returned to the store site, and finished there.
@@ -460,8 +463,9 @@ class KrogerBrowserSession(BrowserSession):
         if response.status in {403, 429}:
             raise BrowserSessionError(
                 message=(
-                    f"{self.store.name} refused requests while looking up"
-                    f" the selected store (HTTP {response.status})."
+                    f"{self.account.brand.display_name} refused requests"
+                    " while looking up the selected store"
+                    f" (HTTP {response.status})."
                     " Try again later."
                 )
             )
@@ -470,7 +474,7 @@ class KrogerBrowserSession(BrowserSession):
                 message=(
                     "Unable to determine the selected store"
                     f" (HTTP {response.status}). Choose a store on"
-                    f" {self.store.site_url} with {LOGIN_COMMAND}."
+                    f" {self.site_url} with {LOGIN_COMMAND}."
                 )
             )
         return {"x-laf-object": json.dumps(laf_object, separators=(",", ":"))}
@@ -494,7 +498,7 @@ class KrogerBrowserSession(BrowserSession):
             result = self.page.evaluate(
                 FETCH_SCRIPT,
                 {
-                    "url": urllib.parse.urljoin(self.store.site_url, path),
+                    "url": urllib.parse.urljoin(self.site_url, path),
                     "method": method,
                     "headers": dict(headers or {}),
                     "body": body,

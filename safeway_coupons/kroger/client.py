@@ -34,7 +34,6 @@ if TYPE_CHECKING:
     from types import TracebackType
 
     from safeway_coupons.account import Account
-    from safeway_coupons.stores import Store
 
     from .browser import ApiResponse
 
@@ -62,14 +61,13 @@ CLIP_CALL_ORIGIN = json.dumps(
 @dataclass
 class KrogerClient:
     account: Account
-    store: Store = field(kw_only=True)
     headless: bool = field(default=True, kw_only=True)
     dry_run: bool = field(default=False, kw_only=True)
     _browser: KrogerBrowserSession | None = field(default=None, init=False)
 
     def _session(self) -> KrogerBrowserSession:
         return KrogerBrowserSession(
-            account=self.account, store=self.store, headless=self.headless
+            account=self.account, headless=self.headless
         )
 
     def login(self) -> None:
@@ -223,7 +221,7 @@ class KrogerClient:
         if response.status in {403, 429}:
             raise BrowserSessionError(
                 message=(
-                    f"{self.store.name} refused requests"
+                    f"{self.account.brand.display_name} refused requests"
                     f" ({self.error_summary(response)}). Try again later."
                 )
             )

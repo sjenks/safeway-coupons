@@ -15,10 +15,6 @@ if TYPE_CHECKING:
 @dataclass
 class Error(Exception):
     attachments: list[Path] | None = field(default=None, kw_only=True)
-    # Offers clipped before this error stopped clipping
-    clipped_offers: list[StoreOffer] = field(
-        default_factory=list, kw_only=True
-    )
 
 
 @dataclass
@@ -26,7 +22,7 @@ class AccountLockedError(Error):
     account: Account
 
     def __str__(self) -> str:
-        return f"Account {self.account.username} is in use by another process"
+        return f"{self.account.description} is in use by another process"
 
 
 @dataclass
@@ -38,12 +34,21 @@ class AuthenticationFailure(Error):  # noqa: N818
 
 
 @dataclass
+class PasswordAuthenticationFailure(AuthenticationFailure):
+    def __str__(self) -> str:
+        return (
+            f"Password sign in for {self.account.description} failed."
+            " Please ensure the configured password is correct."
+        )
+
+
+@dataclass
 class MultiFactorAuthenticationRequired(AuthenticationFailure):
     command: str = field(default="--login-only", kw_only=True)
 
     def __str__(self) -> str:
         return (
-            f"{self.account.username} needs an MFA verification code to"
+            f"{self.account.description} needs an MFA verification code to"
             f" sign in. Sign in with {self.command} from a terminal."
         )
 
@@ -51,7 +56,7 @@ class MultiFactorAuthenticationRequired(AuthenticationFailure):
 @dataclass
 class NotSignedIn(AuthenticationFailure):
     def __str__(self) -> str:
-        return f"Account {self.account.username} is not signed in"
+        return f"{self.account.description} is not signed in"
 
 
 @dataclass
