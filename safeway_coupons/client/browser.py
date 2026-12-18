@@ -15,6 +15,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Self
 
 from patchright.sync_api import TimeoutError as PlaywrightTimeoutError
+from patchright.sync_api import expect
+from rich.prompt import IntPrompt, Prompt
+from rich.text import Text
 
 from safeway_coupons.browser import BrowserSession
 from safeway_coupons.console import log
@@ -22,18 +25,16 @@ from safeway_coupons.errors import (
     BrowserSessionError,
     MultiFactorAuthenticationRequired,
     NotSignedIn,
+    PasswordAuthenticationFailure,
 )
 from safeway_coupons.models.safeway.auth import AuthErrorResponse, AuthResponse
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator
+    from collections.abc import Callable, Generator, Mapping
 
-    from patchright.sync_api import Frame, Locator, Page, Response
+    from patchright.sync_api import Cookie, Frame, Locator, Page, Response
 
     from safeway_coupons.account import Account
-
-
-SITE_URL = "https://www.safeway.com/"
 
 
 @dataclass
@@ -46,6 +47,10 @@ class SafewayBrowserSession(BrowserSession):
 
     def __post_init__(self) -> None:
         super().__post_init__()
+
+    @property
+    def site_url(self) -> str:
+        return f"{self.account.brand.origin}/"
 
     def __enter__(self) -> Self:
         @contextmanager
@@ -60,8 +65,12 @@ class SafewayBrowserSession(BrowserSession):
             self.load_site_home()
         return self
 
+    @property
+    def cookies(self) -> Mapping[str, Cookie]:
+        return {c["name"]: c for c in self.page.context.cookies(self.site_url)}
+
     def load_site_home(self) -> None:
-        self.page.goto(SITE_URL)
+        self.page.goto(self.site_url)
         # Wait out any initial reloads by waiting for the account button
         self._account_button.wait_for(state="attached")
         self.page.wait_for_load_state("load")
@@ -102,7 +111,10 @@ class SafewayBrowserSession(BrowserSession):
             if response.request.resource_type not in {"xhr", "fetch"}:
                 return
             url = urllib.parse.urlsplit(response.url)
-            if not re.search(r"safeway\.com|albertsons|okta|ciam", url.netloc):
+            if not (
+                url.netloc == self.account.brand.host
+                or re.search(r"albertsons|okta|ciam", url.netloc)
+            ):
                 return
             log.debug(
                 "Response: %d %s %s%s",
@@ -246,75 +258,159 @@ class SafewayBrowserSession(BrowserSession):
                         " but has no password configured"
                     )
                 )
-            modal.get_by_role("textbox", name="Email or mobile number").fill(
-                self.account.username
+            password_button = modal.get_by_role(
+                "button", name="Sign in with password"
             )
-            modal.get_by_role("button", name="Sign in with password").click()
+            password_button.wait_for()
+            self.enter_username(modal)
+            password_button.click()
             log.info("Clicked Sign in with password")
             self.submit_password(modal, password)
         if not self.is_signed_in():
             raise RuntimeError("Sign in did not complete")
         log.info("Signed in")
 
+    def enter_username(self, modal: Locator) -> None:
+        username_input = modal.get_by_role(
+            "textbox", name="Email or mobile number"
+        )
+        if username_input.is_enabled():
+            username_input.fill(self.account.username)
+            return
+        prefilled_username = username_input.input_value().strip()
+        if prefilled_username.lower() == self.account.username.strip().lower():
+            log.info("Sign in form already has this account's sign in name")
+            return
+        log.error(
+            "Sign in form is prefilled with an unexpected sign in name"
+            " (%s). To sign in as %s, delete this account's browser profile"
+            " directory and run again: %s",
+            prefilled_username,
+            self.account.username,
+            self.configured_profile_dir,
+        )
+        raise BrowserSessionError(
+            message=(
+                "Sign in form is prefilled with an unexpected sign in name"
+                f" ({prefilled_username})"
+            )
+        )
+
     def submit_password(self, modal: Locator, password: str) -> None:
         modal.get_by_role("textbox", name="Password").fill(password)
+        if len(password) < 8:
+            log.warning(
+                "%s account password is shorter than 8 characters."
+                " Sign in will likely fail.",
+                self.account.description,
+            )
         with self.page.expect_response(
             lambda r: urllib.parse.urlsplit(r.url).path.endswith(
                 "/csms/authn/factors/password/verify"
             )
         ) as verify:
-            modal.get_by_role(
+            button = modal.get_by_role(
                 "button", name=re.compile(r"^sign in$", re.IGNORECASE)
-            ).click(no_wait_after=True)
-        log.info("Clicked Sign in")
-        if (destination := self.verification_required(verify.value)) is None:
+            )
+            with suppress(PlaywrightTimeoutError, AssertionError):
+                expect(button).to_be_enabled(timeout=5_000)
+            if not button.is_enabled():
+                raise RuntimeError("The sign in button is disabled")
+            button.click()
+            log.info("Clicked Sign in")
+
+        if not verify.value.ok:
+            log.error(
+                "Password sign in failed (%s)",
+                self.error_message(verify.value),
+            )
+            raise PasswordAuthenticationFailure(self.account)
+
+        if not self.check_mfa_required(verify.value):
             return
-        log.info("Safeway requires device verification (%s)", destination)
+        log.info(
+            "%s requires multi-factor authentication",
+            self.account.brand.display_name,
+        )
         if not self.headless:
             input(
-                "Complete device verification in the browser window,"
+                "Complete multi-factor authentication in the browser window,"
                 " then press Enter here to continue: "
             )
             if not self.is_signed_in():
                 raise RuntimeError(
-                    f"Device verification ({destination}) was not completed"
+                    "Multi-factor authentication was not completed"
                 )
             return
         # Check before sending a code that nobody is there to enter
         if not sys.stdin.isatty():
             raise MultiFactorAuthenticationRequired(self.account)
-        self.verify_device(modal)
+        self.perform_mfa(modal)
 
-    def verify_device(self, modal: Locator, attempts: int = 3) -> None:
+    def select_mfa_method(self, modal: Locator) -> None:
+        options = [
+            radio.locator("xpath=ancestor::label[1]")
+            for radio in modal.get_by_role("radio").all()
+        ]
+        if not options:
+            raise RuntimeError("No multi-factor authentication methods found")
+        labels = [option.inner_text().strip() for option in options]
+        log.info("Multi-factor authentication methods:")
+        for number, label in enumerate(labels, 1):
+            log.info("  %d. %s", number, label)
+        range_str = "1" if len(options) == 1 else f"1-{len(options)}"
+        prompt_str = Text.assemble(
+            "Choose a multi-factor authentication method ",
+            Text(f"[{range_str}]", style="yellow bold"),
+            " ",
+            Text("(blank to cancel)", style="yellow dim"),
+        )
+        if not (
+            choice := IntPrompt.ask(
+                prompt_str,
+                choices=[str(i) for i in range(1 + len(options))],
+                show_choices=False,
+                show_default=False,
+                default=0,
+            )
+        ):
+            raise RuntimeError("Multi-factor authentication was cancelled")
+        options[choice - 1].click()
+        log.info(
+            "Using multi-factor authentication method: %s", labels[choice - 1]
+        )
+
+    def perform_mfa(self, modal: Locator, attempts: int = 3) -> None:
         def _factor_action(action: str) -> Callable[[Response], bool]:
             pattern = re.compile(rf"/csms/authn/factors/[^/]+/{action}$")
             return lambda r: bool(
                 pattern.search(urllib.parse.urlsplit(r.url).path)
             )
 
-        if (radios := modal.get_by_role("radio")).count():
-            option = radios.first.locator("xpath=ancestor::label[1]")
-            option.click()
-            log.info("Verifying with: %s", option.inner_text().strip())
+        self.select_mfa_method(modal)
         with self.page.expect_response(_factor_action("send")) as send:
             modal.get_by_role(
                 "button", name=re.compile(r"^continue$", re.IGNORECASE)
             ).click()
         if not send.value.ok:
             raise RuntimeError(
-                f"Sending verification code failed ({send.value.status})"
+                "Sending multi-factor authentication code failed"
+                f" ({send.value.status})"
             )
         code_box = modal.get_by_role("textbox", name="Enter Verification Code")
         code_box.wait_for()
         tries = 0
         while tries < attempts:
-            code = input(
-                "Enter the verification code (blank to cancel): "
-            ).strip()
-            if not code:
-                raise RuntimeError("Device verification cancelled")
+            prompt_str = Text.assemble(
+                "Enter the 6-digit multi-factor authentication code ",
+                Text("(blank to cancel)", style="yellow dim"),
+            )
+            if not (
+                code := Prompt.ask(prompt_str, show_default=False, default="")
+            ):
+                raise RuntimeError("Multi-factor authentication was cancelled")
             if not re.fullmatch(r"\d{6}", code):
-                log.info("The verification code is 6 digits")
+                log.info("The multi-factor authentication code is 6 digits")
                 continue
             tries += 1
             code_box.fill(code)
@@ -323,14 +419,15 @@ class SafewayBrowserSession(BrowserSession):
                     "button", name=re.compile(r"^sign in$", re.IGNORECASE)
                 ).click(no_wait_after=True)
             if verify.value.ok:
-                log.info("Device verified")
+                log.info("Multi-factor authentication succeeded")
                 return
             log.error(
-                "Verification code not accepted (%s)",
+                "Multi-factor authentication code not accepted (%s)",
                 self.error_message(verify.value),
             )
         raise RuntimeError(
-            f"Verification code not accepted after {attempts} attempts"
+            "Multi-factor authentication code not accepted"
+            f" after {attempts} attempts"
         )
 
     @staticmethod
@@ -345,12 +442,10 @@ class SafewayBrowserSession(BrowserSession):
         )
 
     @staticmethod
-    def verification_required(response: Response) -> str | None:
+    def check_mfa_required(response: Response) -> bool:
         try:
             body = AuthResponse.model_validate(response.json())
         except Exception:  # noqa: BLE001
             # A successful sign in can reload the page before this is read
-            return None
-        if not body.mfa_required:
-            return None
-        return ", ".join(f.destination for f in body.factors)
+            return False
+        return body.mfa_required

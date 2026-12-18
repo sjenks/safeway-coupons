@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, call
 
 import pytest
 
+from safeway_coupons.brands import Brand
 from safeway_coupons.console import MAIN_LOGGER
 from safeway_coupons.errors import (
     AuthenticationFailure,
@@ -19,7 +20,7 @@ from safeway_coupons.kroger import client as client_module
 from safeway_coupons.kroger.browser import ApiResponse
 from safeway_coupons.kroger.client import CLIP_API, COUPONS_API, KrogerClient
 from safeway_coupons.kroger.models import Coupon
-from safeway_coupons.stores import STORES
+from safeway_coupons.stores import store_client, store_login
 
 from .utils import (
     CARD_FULL_REASON,
@@ -405,7 +406,10 @@ def test_clip_not_signed_in(
     with kroger_client as client, pytest.raises(NotSignedIn) as exc_info:
         client.clip(offer())
     assert exc_info.value.account == kroger_account
-    assert str(exc_info.value) == "Account ness@onett.example is not signed in"
+    assert (
+        str(exc_info.value)
+        == "Fred Meyer account ness@onett.example is not signed in"
+    )
 
 
 @pytest.mark.parametrize(
@@ -516,7 +520,7 @@ def test_context_manager(
         session = mock_kroger_browser.session
         assert client.browser is session
         assert session.account == kroger_account
-        assert session.store == STORES["fredmeyer"]
+        assert session.account.brand == Brand.FredMeyer
         assert session.headless is True
         mock_kroger_browser.enter.assert_called_once_with(session)
         mock_kroger_browser.sign_in.assert_called_once_with(session)
@@ -529,9 +533,7 @@ def test_context_manager(
 def test_context_manager_headed(
     kroger_account: Account, mock_kroger_browser: KrogerBrowserMock
 ) -> None:
-    store = STORES["qfc"]
-    with KrogerClient(kroger_account, store=store, headless=False):
-        assert mock_kroger_browser.session.store == store
+    with KrogerClient(kroger_account, headless=False):
         assert mock_kroger_browser.session.headless is False
 
 
@@ -668,9 +670,7 @@ def test_login(
     *,
     dry_run: bool,
 ) -> None:
-    KrogerClient(
-        kroger_account, store=STORES["fredmeyer"], dry_run=dry_run
-    ).login()
+    KrogerClient(kroger_account, dry_run=dry_run).login()
     session = mock_kroger_browser.session
     assert mock_kroger_browser.sign_in.call_args_list == [
         call(session, check=dry_run)
@@ -685,9 +685,7 @@ def test_login_headed_waits_for_user(
 ) -> None:
     mock_input = MagicMock(return_value="")
     monkeypatch.setattr("builtins.input", mock_input)
-    KrogerClient(
-        kroger_account, store=STORES["fredmeyer"], headless=False
-    ).login()
+    KrogerClient(kroger_account, headless=False).login()
     mock_input.assert_called_once()
     assert mock_kroger_browser.session.headless is False
     mock_kroger_browser.exit.assert_called_once()
@@ -701,7 +699,7 @@ def test_login_mfa_required(
     screenshot = tmp_path / "screenshot.png"
     error = _mfa_error(kroger_account, [screenshot])
     mock_kroger_browser.sign_in.side_effect = error
-    client = KrogerClient(kroger_account, store=STORES["fredmeyer"])
+    client = KrogerClient(kroger_account)
     with pytest.raises(MultiFactorAuthenticationRequired) as exc_info:
         client.login()
     assert exc_info.value is error.__cause__
@@ -714,9 +712,7 @@ def test_login_not_signed_in(
 ) -> None:
     error = NotSignedIn(kroger_account)
     mock_kroger_browser.sign_in.side_effect = error
-    client = KrogerClient(
-        kroger_account, store=STORES["fredmeyer"], dry_run=True
-    )
+    client = KrogerClient(kroger_account, dry_run=True)
     with pytest.raises(NotSignedIn) as exc_info:
         client.login()
     assert exc_info.value is error
@@ -728,7 +724,7 @@ def test_login_unexpected_error(
 ) -> None:
     error = RuntimeError("boom")
     mock_kroger_browser.sign_in.side_effect = error
-    client = KrogerClient(kroger_account, store=STORES["fredmeyer"])
+    client = KrogerClient(kroger_account)
     with pytest.raises(AuthenticationFailure) as exc_info:
         client.login()
     assert exc_info.value.__cause__ is error
@@ -742,16 +738,16 @@ def test_store_login(
     *,
     dry_run: bool,
 ) -> None:
-    STORES["qfc"].login(kroger_account, headless=True, dry_run=dry_run)
+    kroger_account.brand = Brand.QFC
+    store_login(kroger_account, headless=True, dry_run=dry_run)
     session = mock_kroger_browser.session
-    assert session.store == STORES["qfc"]
+    assert session.account.brand == Brand.QFC
     mock_kroger_browser.sign_in.assert_called_once_with(session, check=dry_run)
 
 
 def test_store_client(kroger_account: Account) -> None:
-    client = STORES["fredmeyer"].client(kroger_account, headless=False)
+    client = store_client(kroger_account, headless=False)
     assert isinstance(client, KrogerClient)
-    assert client.store == STORES["fredmeyer"]
     assert client.account == kroger_account
     assert client.headless is False
     assert client.dry_run is False

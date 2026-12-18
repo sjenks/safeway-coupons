@@ -3,11 +3,10 @@
   '''
   ╭─ Accounts ─────────────────────────────────────────────────────────────────────────────────────────────╮
   │                                                                                                        │
-  │ Name                  Store       Sign in account                     Email recipient     Email sender │
+  │ Name                  Brand       Sign in account                     Email recipient     Email sender │
   │                                                                                                        │
   │ ness@onett.example    Safeway     ness@onett.example                  (username)          (username)   │
-  │ paula@twoson.example  Fred Meyer  paula@twoson.example (no password)  ness@onett.example  (username)   │
-  │ jeff                  QFC         jeff@winters.example                (username)          (username)   │
+  │ paula@twoson.example  Albertsons  paula@twoson.example (no password)  ness@onett.example  (username)   │
   │                                                                                                        │
   ╰────────────────────────────────────────────────────────────────────────────────────────────────────────╯
   
@@ -20,11 +19,10 @@
   '''
   ╭─ Accounts ─────────────────────────────────────────────────────────────────────────────────────────────╮
   │                                                                                                        │
-  │ Name                  Store       Sign in account                     Email recipient     Email sender │
+  │ Name                  Brand       Sign in account                     Email recipient     Email sender │
   │                                                                                                        │
   │ ness@onett.example    Safeway     ness@onett.example                  (username)          (username)   │
-  │ paula@twoson.example  Fred Meyer  paula@twoson.example (no password)  ness@onett.example  (username)   │
-  │ jeff                  QFC         jeff@winters.example                (username)          (username)   │
+  │ paula@twoson.example  Albertsons  paula@twoson.example (no password)  ness@onett.example  (username)   │
   │                                                                                                        │
   ╰────────────────────────────────────────────────────────────────────────────────────────────────────────╯
   
@@ -37,11 +35,10 @@
   '''
   ╭─ Accounts ─────────────────────────────────────────────────────────────────────────────────────────────╮
   │                                                                                                        │
-  │ Name                  Store       Sign in account                     Email recipient     Email sender │
+  │ Name                  Brand       Sign in account                     Email recipient     Email sender │
   │                                                                                                        │
   │ ness@onett.example    Safeway     ness@onett.example                  (username)          (username)   │
-  │ paula@twoson.example  Fred Meyer  paula@twoson.example (no password)  ness@onett.example  (username)   │
-  │ jeff                  QFC         jeff@winters.example                (username)          (username)   │
+  │ paula@twoson.example  Albertsons  paula@twoson.example (no password)  ness@onett.example  (username)   │
   │                                                                                                        │
   ╰────────────────────────────────────────────────────────────────────────────────────────────────────────╯
   
@@ -54,11 +51,10 @@
   '''
   ╭─ Accounts ─────────────────────────────────────────────────────────────────────────────────────────────╮
   │                                                                                                        │
-  │ Name                  Store       Sign in account                     Email recipient     Email sender │
+  │ Name                  Brand       Sign in account                     Email recipient     Email sender │
   │                                                                                                        │
   │ ness@onett.example    Safeway     ness@onett.example                  (username)          (username)   │
-  │ paula@twoson.example  Fred Meyer  paula@twoson.example (no password)  ness@onett.example  (username)   │
-  │ jeff                  QFC         jeff@winters.example                (username)          (username)   │
+  │ paula@twoson.example  Albertsons  paula@twoson.example (no password)  ness@onett.example  (username)   │
   │                                                                                                        │
   ╰────────────────────────────────────────────────────────────────────────────────────────────────────────╯
   
@@ -71,11 +67,10 @@
   '''
   ╭─ Accounts ─────────────────────────────────────────────────────────────────────────────────────────────╮
   │                                                                                                        │
-  │ Name                  Store       Sign in account                     Email recipient     Email sender │
+  │ Name                  Brand       Sign in account                     Email recipient     Email sender │
   │                                                                                                        │
   │ ness@onett.example    Safeway     ness@onett.example                  (username)          (username)   │
-  │ paula@twoson.example  Fred Meyer  paula@twoson.example (no password)  ness@onett.example  (username)   │
-  │ jeff                  QFC         jeff@winters.example                (username)          (username)   │
+  │ paula@twoson.example  Albertsons  paula@twoson.example (no password)  ness@onett.example  (username)   │
   │                                                                                                        │
   ╰────────────────────────────────────────────────────────────────────────────────────────────────────────╯
   
@@ -88,11 +83,10 @@
   '''
   ╭─ Accounts ─────────────────────────────────────────────────────────────────────────────────────────────╮
   │                                                                                                        │
-  │ Name                  Store       Sign in account                     Email recipient     Email sender │
+  │ Name                  Brand       Sign in account                     Email recipient     Email sender │
   │                                                                                                        │
   │ ness@onett.example    Safeway     ness@onett.example                  (username)          (username)   │
-  │ paula@twoson.example  Fred Meyer  paula@twoson.example (no password)  ness@onett.example  (username)   │
-  │ jeff                  QFC         jeff@winters.example                (username)          (username)   │
+  │ paula@twoson.example  Albertsons  paula@twoson.example (no password)  ness@onett.example  (username)   │
   │                                                                                                        │
   ╰────────────────────────────────────────────────────────────────────────────────────────────────────────╯
   
@@ -105,11 +99,10 @@
   '''
   ╭─ Accounts ─────────────────────────────────────────────────────────────────────────────────────────────╮
   │                                                                                                        │
-  │ Name                  Store       Sign in account                     Email recipient     Email sender │
+  │ Name                  Brand       Sign in account                     Email recipient     Email sender │
   │                                                                                                        │
   │ ness@onett.example    Safeway     ness@onett.example                  (username)          (username)   │
-  │ paula@twoson.example  Fred Meyer  paula@twoson.example (no password)  ness@onett.example  (username)   │
-  │ jeff                  QFC         jeff@winters.example                (username)          (username)   │
+  │ paula@twoson.example  Albertsons  paula@twoson.example (no password)  ness@onett.example  (username)   │
   │                                                                                                        │
   ╰────────────────────────────────────────────────────────────────────────────────────────────────────────╯
   
@@ -122,11 +115,10 @@
   '''
   ╭─ Accounts ─────────────────────────────────────────────────────────────────────────────────────────────╮
   │                                                                                                        │
-  │ Name                  Store       Sign in account                     Email recipient     Email sender │
+  │ Name                  Brand       Sign in account                     Email recipient     Email sender │
   │                                                                                                        │
   │ ness@onett.example    Safeway     ness@onett.example                  (username)          (username)   │
-  │ paula@twoson.example  Fred Meyer  paula@twoson.example (no password)  ness@onett.example  (username)   │
-  │ jeff                  QFC         jeff@winters.example                (username)          (username)   │
+  │ paula@twoson.example  Albertsons  paula@twoson.example (no password)  ness@onett.example  (username)   │
   │                                                                                                        │
   ╰────────────────────────────────────────────────────────────────────────────────────────────────────────╯
   

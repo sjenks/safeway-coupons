@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import pytest
-from pydantic import Field, ValidationError
+from pydantic import Field
 
 from safeway_coupons.account import (
     Account,
@@ -14,21 +14,17 @@ from safeway_coupons.account import (
     EmailConfig,
     NotifyConfig,
 )
+from safeway_coupons.brands import Brand
 from safeway_coupons.models.config import ConfigFile, ConfigModel
-from tests.accounts import STORES_ACCOUNTS_TOML
 
 if TYPE_CHECKING:
     from tests.utils import CapLogHelper
 
 
-def paula() -> Account:
-    return Account(name="paula", username="paula@twoson.example")
-
-
-def test_load_default_path(accounts_config: Path) -> None:
+def test_load_default_path(accounts_toml: Path) -> None:
     accounts_file = AccountsFile.load()
-    assert list(accounts_file.accounts) == ["ness"]
-    assert accounts_file.path == accounts_config
+    assert list(accounts_file.accounts) == ["ness", "paula"]
+    assert accounts_file.path == accounts_toml
 
 
 def test_load_missing() -> None:
@@ -46,32 +42,31 @@ def test_load_missing_ok() -> None:
 def test_load_missing_ok_save(tmp_path: Path) -> None:
     path = tmp_path / "onett.toml"
     accounts_file = AccountsFile.load(path, missing_ok=True)
-    accounts_file.accounts["paula"] = paula()
+    accounts_file.accounts["paula"] = Account(
+        name="paula", username="paula@twoson.example"
+    )
     accounts_file.save()
     assert list(AccountsFile.load(path).accounts) == ["paula"]
     assert not AccountsFile.default_path().exists()
 
 
-def test_new_saves_to_default_path() -> None:
-    AccountsFile(accounts={"paula": paula()}).save()
-    assert list(AccountsFile.load().accounts) == ["paula"]
-
-
-def test_save_keeps_comments(accounts_config: Path) -> None:
-    accounts_config.write_text(
-        "# The year is 199X\n" + accounts_config.read_text()
+def test_save_keeps_comments(accounts_toml: Path) -> None:
+    accounts_toml.write_text(
+        "# The year is 199X\n" + accounts_toml.read_text()
     )
     accounts_file = AccountsFile.load()
-    accounts_file.accounts["paula"] = paula()
+    accounts_file.accounts["paula"] = Account(
+        name="paula", username="paula@twoson.example"
+    )
     accounts_file.save()
-    assert accounts_config.read_text().startswith("# The year is 199X\n")
+    assert accounts_toml.read_text().startswith("# The year is 199X\n")
     assert list(AccountsFile.load().accounts) == ["ness", "paula"]
 
 
-def test_delete(accounts_config: Path) -> None:
+def test_delete(accounts_toml: Path) -> None:
     accounts_file = AccountsFile.load()
     accounts_file.delete()
-    assert not accounts_config.exists()
+    assert not accounts_toml.exists()
     with pytest.raises(FileNotFoundError):
         accounts_file.delete()
     accounts_file.delete(missing_ok=True)
@@ -87,18 +82,21 @@ def test_no_default_path() -> None:
         Town(name="Onett").save()
 
 
-def test_load_uppercase_name(accounts_config: Path) -> None:
-    accounts_config.write_text(
-        accounts_config.read_text().replace("accounts.ness", "accounts.Ness")
+def test_load_uppercase_name(accounts_toml: Path) -> None:
+    accounts_toml.write_text(
+        accounts_toml.read_text()
+        .replace("accounts.ness", "accounts.Ness")
+        .replace("accounts.paula", "accounts.PaUlA")
     )
     accounts = AccountsFile.load().accounts
-    assert list(accounts) == ["ness"]
+    assert list(accounts) == ["ness", "paula"]
     assert accounts["ness"].name == "ness"
+    assert accounts["paula"].name == "paula"
 
 
-def test_load_names_differing_in_case(accounts_config: Path) -> None:
-    accounts_config.write_text(
-        accounts_config.read_text()
+def test_load_names_differing_in_case(accounts_toml: Path) -> None:
+    accounts_toml.write_text(
+        accounts_toml.read_text()
         + '\n[accounts.NESS]\nusername = "ness@onett.example"\n'
     )
     with pytest.raises(
@@ -111,7 +109,63 @@ def test_load_minimal() -> None:
     path = AccountsFile.default_path()
     path.parent.mkdir(parents=True)
     path.write_text('[accounts.paula]\nusername = "paula@twoson.example"\n')
-    assert AccountsFile.load().accounts == {"paula": paula()}
+    config = AccountsFile.load()
+    assert config.accounts == {
+        "paula": Account(
+            name="paula", username="paula@twoson.example", brand=Brand.Safeway
+        )
+    }
+
+
+@pytest.mark.parametrize(
+    ("brand", "expected"),
+    [
+        ("jewelosco", Brand.JewelOsco),
+        ("JewelOsco", Brand.JewelOsco),
+        ("JEWELOSCO", Brand.JewelOsco),
+        ("Jewel-Osco", Brand.JewelOsco),
+        ("jewel-OSCO.COM", Brand.JewelOsco),
+        ("Fred Meyer", Brand.FredMeyer),
+        ("QFC", Brand.QFC),
+    ],
+)
+def test_load_brand(brand: str, expected: Brand) -> None:
+    path = AccountsFile.default_path()
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        f'[accounts.paula]\nbrand = "{brand}"\n'
+        'username = "paula@twoson.example"\n'
+    )
+    accounts_file = AccountsFile.load()
+    assert accounts_file.accounts["paula"].brand == expected
+    accounts_file.save()
+    assert path.read_text() == (
+        f'[accounts.paula]\nbrand = "{expected.value}"\n'
+        'username = "paula@twoson.example"\n'
+    )
+
+
+def test_load_unknown_brand() -> None:
+    path = AccountsFile.default_path()
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        '[accounts.paula]\nbrand = "machpizza"\n'
+        'username = "paula@twoson.example"\n'
+    )
+    with pytest.raises(ValueError, match=r"'jewelosco'.*'safeway'"):
+        AccountsFile.load()
+
+
+def test_save_new_account_brand_first() -> None:
+    account = Account(
+        name="paula", username="paula@twoson.example", brand=Brand.Albertsons
+    )
+    AccountsFile(accounts={"paula": account}).save()
+    assert AccountsFile.default_path().read_text() == (
+        "[accounts.paula]\n"
+        'brand = "albertsons"\n'
+        'username = "paula@twoson.example"\n'
+    )
 
 
 @pytest.mark.parametrize(
@@ -129,27 +183,27 @@ def test_load_minimal() -> None:
     [pytest.param(True, id="success"), pytest.param(False, id="failed")],
 )
 def test_load_corrects_permissions(
-    accounts_config: Path,
+    accounts_toml: Path,
     caplog_helper: CapLogHelper,
     mode: int,
     expected_mode: int,
     *,
     success: bool,
 ) -> None:
-    accounts_config.chmod(mode)
+    accounts_toml.chmod(mode)
     if success:
-        assert list(AccountsFile.load().accounts) == ["ness"]
-        assert stat.S_IMODE(accounts_config.stat().st_mode) == expected_mode
+        assert list(AccountsFile.load().accounts) == ["ness", "paula"]
+        assert stat.S_IMODE(accounts_toml.stat().st_mode) == expected_mode
         log_prefix, log_suffix = "Corrected", ""
     else:
         with patch.object(Path, "chmod", side_effect=OSError("BOING!")):
-            assert list(AccountsFile.load().accounts) == ["ness"]
-        assert stat.S_IMODE(accounts_config.stat().st_mode) == mode
+            assert list(AccountsFile.load().accounts) == ["ness", "paula"]
+        assert stat.S_IMODE(accounts_toml.stat().st_mode) == mode
         log_prefix, log_suffix = "Failed to correct", ": BOING!"
     assert caplog_helper.messages == (
         [
             (
-                f"{log_prefix} {accounts_config} permissions"
+                f"{log_prefix} {accounts_toml} permissions"
                 f" from {mode:04o} to {expected_mode:04o}" + log_suffix
             )
         ]
@@ -199,11 +253,13 @@ def test_save_new_tables_as_dotted_keys() -> None:
     ).save()
     assert AccountsFile.default_path().read_text() == (
         "[accounts.paula]\n"
+        'brand = "safeway"\n'
         'username = "paula@twoson.example"\n'
         'notify.email.to = "ness@onett.example"\n'
         'notify.email.from = "paula@twoson.example"\n'
         "\n"
         "[accounts.jeff]\n"
+        'brand = "safeway"\n'
         'username = "jeff@winters.example"\n'
     )
 
@@ -233,83 +289,13 @@ def test_save_keeps_table_style() -> None:
         'username = "ness@onett.example"\n'
         'notify.email.to = "ness@onett.example"  # Ness\n'
         'notify.email.from = "jeff@winters.example"\n'
+        'brand = "safeway"\n'
         "\n"
         "[accounts.paula]\n"
         'username = "paula@twoson.example"\n'
+        'brand = "safeway"\n'
         "\n"
         "[accounts.paula.notify.email]\n"
         'to = "ness@onett.example"  # Also Ness\n'
         'from = "jeff@winters.example"\n'
     )
-
-
-def test_save_store_only_when_not_default() -> None:
-    AccountsFile(
-        accounts={
-            "ness": Account(name="ness", username="ness@onett.example"),
-            "paula": Account(
-                name="paula",
-                store="fredmeyer",
-                username="paula@twoson.example",
-            ),
-        }
-    ).save()
-    assert AccountsFile.default_path().read_text() == (
-        "[accounts.ness]\n"
-        'username = "ness@onett.example"\n'
-        "\n"
-        "[accounts.paula]\n"
-        'store = "fredmeyer"\n'
-        'username = "paula@twoson.example"\n'
-    )
-    accounts = AccountsFile.load().accounts
-    assert {k: a.store for k, a in accounts.items()} == {
-        "ness": "safeway",
-        "paula": "fredmeyer",
-    }
-
-
-def test_save_safeway_accounts_unchanged(accounts_config: Path) -> None:
-    original = accounts_config.read_text()
-    accounts_file = AccountsFile.load()
-    assert accounts_file.accounts["ness"].store == "safeway"
-    accounts_file.save()
-    assert accounts_config.read_text() == original
-    assert "store" not in original
-
-
-def test_load_stores(tmp_path: Path) -> None:
-    path = tmp_path / "accounts.toml"
-    path.write_text(STORES_ACCOUNTS_TOML)
-    accounts_file = AccountsFile.load(path)
-    accounts = accounts_file.accounts
-    assert {k: a.store for k, a in accounts.items()} == {
-        "ness": "safeway",
-        "paula": "fredmeyer",
-        "jeff": "qfc",
-    }
-    assert [a.store_info.name for a in accounts.values()] == [
-        "Safeway",
-        "Fred Meyer",
-        "QFC",
-    ]
-    accounts_file.save()
-    assert path.read_text() == STORES_ACCOUNTS_TOML.replace(
-        'store = "QFC"', 'store = "qfc"'
-    )
-    assert AccountsFile.load(path).accounts == accounts
-
-
-def test_load_invalid_store() -> None:
-    path = AccountsFile.default_path()
-    path.parent.mkdir(parents=True)
-    path.write_text(
-        "[accounts.paula]\n"
-        'store = "kroger"\n'
-        'username = "paula@twoson.example"\n'
-    )
-    with pytest.raises(
-        ValidationError,
-        match=r"accounts\.paula\.store\n.*must be one of: safeway, fredmeyer",
-    ):
-        AccountsFile.load()

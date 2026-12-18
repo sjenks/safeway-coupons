@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, PropertyMock, call, patch
 import pytest
 from patchright.sync_api import TimeoutError as PlaywrightTimeoutError
 
+from safeway_coupons.brands import Brand
 from safeway_coupons.browser import BrowserSession
 from safeway_coupons.console import MAIN_LOGGER
 from safeway_coupons.errors import (
@@ -24,7 +25,6 @@ from safeway_coupons.kroger.browser import (
     KrogerBrowserSession,
 )
 from safeway_coupons.kroger.client import CLIP_API
-from safeway_coupons.stores import STORES
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -69,18 +69,14 @@ def patch_page(page: MagicMock) -> Iterator[None]:
 
 @pytest.fixture
 def session(kroger_account: Account, patch_page: None) -> KrogerBrowserSession:
-    return KrogerBrowserSession(
-        account=kroger_account, store=STORES["fredmeyer"]
-    )
+    return KrogerBrowserSession(account=kroger_account)
 
 
 @pytest.fixture
 def headed_session(
     kroger_account: Account, patch_page: None
 ) -> KrogerBrowserSession:
-    return KrogerBrowserSession(
-        account=kroger_account, store=STORES["fredmeyer"], headless=False
-    )
+    return KrogerBrowserSession(account=kroger_account, headless=False)
 
 
 def set_buttons(page: MagicMock, texts: list[str]) -> None:
@@ -373,9 +369,8 @@ def test_api_get(kroger_account: Account, page: MagicMock) -> None:
         new_callable=PropertyMock,
         return_value=page,
     ):
-        session = KrogerBrowserSession(
-            account=kroger_account, store=STORES["qfc"]
-        )
+        kroger_account.brand = Brand.QFC
+        session = KrogerBrowserSession(account=kroger_account)
         session.store_headers = {"x-laf-object": "[]"}
         response = session.api("GET", "/atlas/v1/test")
     assert response == ApiResponse(status=401, text="")
@@ -408,9 +403,7 @@ def page_handlers(
         new_callable=PropertyMock,
         return_value=base_page,
     ):
-        session = KrogerBrowserSession(
-            account=kroger_account, store=STORES["fredmeyer"]
-        )
+        session = KrogerBrowserSession(account=kroger_account)
         assert session.page is base_page
     handlers = {c.args[0]: c.args[1] for c in base_page.on.call_args_list}
     assert set(handlers) == {"framenavigated", "request"}

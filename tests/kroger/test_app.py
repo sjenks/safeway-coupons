@@ -7,8 +7,8 @@ from unittest.mock import call
 import pytest
 
 from safeway_coupons.account import AccountsFile
+from safeway_coupons.brands import Brand
 from safeway_coupons.models.fields import Password
-from safeway_coupons.stores import STORES
 
 from .utils import CARD_FULL_REASON, coupon, error_response
 
@@ -23,14 +23,14 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.usefixtures("mock_kroger_browser")
 
 
-def write_accounts(store: str) -> Path:
+def write_accounts(brand: str) -> Path:
     accounts_file = AccountsFile.default_path()
     accounts_file.parent.mkdir(parents=True, exist_ok=True)
     accounts_file.write_text(
         os.linesep.join(
             (
                 "[accounts.ness]",
-                f'store = "{store}"',
+                f'brand = "{brand}"',
                 'username = "ness@onett.example"',
                 f'password = "{Password.encode("pk_fire")}"',
                 "",
@@ -77,7 +77,7 @@ def test_clip_fred_meyer(
     site_coupons.card_limit = 4
     main_runner("--no-sleep", "--no-sleep")
     session = mock_kroger_browser.session
-    assert session.store == STORES["fredmeyer"]
+    assert session.account.brand == Brand.FredMeyer
     assert session.headless is True
     mock_kroger_browser.sign_in.assert_called_once_with(session)
     mock_kroger_browser.exit.assert_called_once_with(session, None, None, None)
@@ -172,14 +172,14 @@ def test_clip_fred_meyer_signed_out(
     main_runner("--no-sleep", "--no-sleep", match=1)
     mock_kroger_browser.exit.assert_called_once()
     assert (
-        "Error for account ness@onett.example:"
-        " Account ness@onett.example is not signed in"
+        "Error for Fred Meyer account ness@onett.example:"
+        " Fred Meyer account ness@onett.example is not signed in"
     ) in caplog.messages
     (message,) = mail.messages
     assert message["Subject"] == "Fred Meyer coupons: NotSignedIn error"
     assert message.get_content().splitlines() == [
         "Fred Meyer account: ness@onett.example",
-        "Error: Account ness@onett.example is not signed in",
+        "Error: Fred Meyer account ness@onett.example is not signed in",
     ]
 
 
@@ -219,7 +219,7 @@ def test_clip_qfc(
 ) -> None:
     write_accounts("QFC")
     main_runner("--no-sleep", "--no-sleep")
-    assert mock_kroger_browser.session.store == STORES["qfc"]
+    assert mock_kroger_browser.session.account.brand == Brand.QFC
     assert site_coupons.clipped_ids == [
         "best",
         "two",

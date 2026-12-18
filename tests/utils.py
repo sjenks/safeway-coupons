@@ -8,6 +8,7 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import Enum, auto
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Self
 from unittest.mock import MagicMock, PropertyMock, patch
@@ -26,6 +27,35 @@ if TYPE_CHECKING:
     from typing import Any, Self
 
     from tests.conftest import MainRunner
+
+
+create_offer = partial(
+    Offer,
+    status=OfferStatus.Unclipped,
+    name="Test Food",
+    description="Test item for unit testing",
+    start_date=datetime.now(tz=UTC) - timedelta(days=1),
+    end_date=datetime.now(tz=UTC) + timedelta(days=1),
+    offer_price="$99 OFF",
+    offer_pgm=OfferType.PersonalizedDeal,
+    category_type="Unit Test foods",
+    image="https://i.imgur.com/oWSZ8YM.jpg",
+)
+
+
+@dataclass
+class CapLogHelper:
+    caplog: pytest.LogCaptureFixture
+
+    @property
+    def messages(self) -> Sequence[str]:
+        return self.caplog.messages
+
+    def records(self, message: str) -> Sequence[LogRecord]:
+        return [r for r in self.caplog.records if r.getMessage() == message]
+
+    def match_records(self, message: str) -> Sequence[LogRecord]:
+        return [r for r in self.caplog.records if message in r.getMessage()]
 
 
 @dataclass
@@ -136,41 +166,3 @@ class MockMail(ExitStack):
     @classmethod
     def screenshot(cls, message: EmailMessage) -> bytes:
         return cls.attachments(message)["screenshot.png"]
-
-
-@dataclass
-class CapLogHelper:
-    caplog: pytest.LogCaptureFixture
-
-    @property
-    def messages(self) -> Sequence[str]:
-        return self.caplog.messages
-
-    def records(self, message: str) -> Sequence[LogRecord]:
-        return [r for r in self.caplog.records if r.getMessage() == message]
-
-    def match_records(self, message: str) -> Sequence[LogRecord]:
-        return [r for r in self.caplog.records if message in r.getMessage()]
-
-
-@dataclass
-class ClipsTestConfig:
-    fail_http_offer_ids: set[str] = field(default_factory=set)
-    fail_response_offer_ids: set[str] = field(default_factory=set)
-    clipped_offer_ids: list[str] = field(default_factory=list)
-    failed_offer_ids: list[str] = field(default_factory=list)
-
-
-def create_offer(offer_id: str) -> Offer:
-    return Offer(
-        offer_id=offer_id,
-        status=OfferStatus.Unclipped,
-        name="Test Food",
-        description="Test item for unit testing",
-        start_date=datetime.now(tz=UTC) - timedelta(days=1),
-        end_date=datetime.now(tz=UTC) + timedelta(days=1),
-        offer_price="$99 OFF",
-        offer_pgm=OfferType.PersonalizedDeal,
-        category_type="Unit Test foods",
-        image="https://i.imgur.com/oWSZ8YM.jpg",
-    )

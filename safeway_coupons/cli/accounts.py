@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import os
-import sys
+from functools import partial
 from pathlib import Path  # noqa: TC003
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 from pydantic import SecretStr, TypeAdapter, ValidationError
 from rich import print  # noqa: A004
@@ -12,15 +12,21 @@ from rich.prompt import Confirm, Prompt
 from rich.style import Style
 from rich.table import Table
 from rich.text import Text
-from typer import Argument, Context, Exit, Option, echo
+from typer import Argument, BadParameter, Context, Exit, Option, echo
 
 from safeway_coupons.account import Account, AccountsFile, NotifyConfig
+from safeway_coupons.brands import Brand
 from safeway_coupons.console import log
 from safeway_coupons.errors import AccountLockedError
 from safeway_coupons.models.fields import ItemNameT, Password
-from safeway_coupons.stores import DEFAULT_STORE, STORES, validate_store_key
 
 from .cli import CLI
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from typing import TypeVar
+
+    T = TypeVar("T")
 
 cli = CLI(
     name="accounts",
@@ -28,6 +34,13 @@ cli = CLI(
     invoke_without_command=False,
     no_args_is_help=True,
 )
+
+
+def _parse_value(parser: Callable[..., T], value: str) -> T:
+    try:
+        return parser(value)
+    except ValueError as e:
+        raise BadParameter(str(e)) from e
 
 
 def require_no_env_account() -> None:
@@ -82,22 +95,27 @@ AccountName = Annotated[
 ]
 
 
-def validate_store(store: str) -> str:
-    try:
-        return validate_store_key(store)
-    except ValueError as e:
-        log.error('Invalid store "%s": %s', store, e)
-        raise Exit(1) from e
-
-
 def prompt_password() -> str:
-    password = Prompt.ask("Sign in password", password=True)
-    if password:
-        password_confirm = Prompt.ask("Confirm password", password=True)
-        if password != password_confirm:
-            log.error("Passwords do not match")
-            raise Exit(1)
-    return password
+    while True:
+        password = Prompt.ask("Sign in password", password=True)
+        if password:
+            if len(password) < 8:
+                log.error("Passwords should be at least 8 characters")
+                continue
+            password_confirm = Prompt.ask("Confirm password", password=True)
+            if password != password_confirm:
+                log.error("Passwords do not match")
+                continue
+        return password
+
+
+def prompt_brand() -> Brand:
+    while True:
+        answer = Prompt.ask("Store brand", default=Brand.Safeway)
+        try:
+            return Brand(answer)
+        except ValueError as e:
+            log.error("%s", e)
 
 
 @cli.command(name="path")
@@ -121,7 +139,7 @@ def list_command(ctx: Context) -> None:
             Text(t, style="white bold")
             for t in (
                 "Name",
-                "Store",
+                "Brand",
                 "Sign in account",
                 "Email recipient",
                 "Email sender",
@@ -131,26 +149,24 @@ def list_command(ctx: Context) -> None:
     grid.add_row()
     for account in config.accounts.values():
         email = account.notify_email
-        (
-            grid.add_row(
-                Text(account.name, style="bold"),
-                account.store_info.name,
-                Text.assemble(
-                    account.username,
-                    ""
-                    if account.password
-                    else Text(" (no password)", style="yellow"),
-                ),
-                (
-                    email.to
-                    if (email and email.to)
-                    else Text("(username)", style=Style(dim=True))
-                ),
-                (
-                    email.mail_from
-                    if (email and email.mail_from)
-                    else Text("(username)", style=Style(dim=True))
-                ),
+        grid.add_row(
+            Text(account.name, style="bold"),
+            account.brand.display_name,
+            Text.assemble(
+                account.username,
+                ""
+                if account.password
+                else Text(" (no password)", style="yellow"),
+            ),
+            (
+                email.to
+                if (email and email.to)
+                else Text("(username)", style=Style(dim=True))
+            ),
+            (
+                email.mail_from
+                if (email and email.mail_from)
+                else Text("(username)", style=Style(dim=True))
             ),
         )
     print(
@@ -170,21 +186,20 @@ def list_command(ctx: Context) -> None:
 @cli.command()
 def add(
     ctx: Context,
+    brand: Annotated[
+        Brand | None,
+        Argument(
+            parser=partial(_parse_value, Brand),
+            show_choices=False,
+            help="Store brand, for choices run: safeway-coupons brands list",
+        ),
+    ] = None,
     name: Annotated[
         str | None,
         Argument(help="Account name (will be converted to lower case)"),
     ] = None,
     sign_in_email: Annotated[
         str | None, Argument(help="Sign in email address")
-    ] = None,
-    store: Annotated[
-        str | None,
-        Option(
-            "-s",
-            "--store",
-            help=f"Store website ({', '.join(STORES)})",
-            show_default=False,
-        ),
     ] = None,
     mail_from: Annotated[
         str | None,
@@ -198,8 +213,8 @@ def add(
     """Add an account."""
     require_accounts_file(ctx)
     config = AccountsFile.load(missing_ok=True)
-    if store is not None:
-        store = validate_store(store)
+    if brand is None:
+        brand = prompt_brand()
     if not name:
         name = Prompt.ask("Account name (will be converted to lower case)")
     name = validate_account_name(name)
@@ -211,19 +226,6 @@ def add(
     ):
         log.error("Sign in email address is required")
         raise Exit(1)
-    if store is None:
-        # Scripts that pipe in a password for a Safeway account, as before
-        # stores could be chosen, aren't asked
-        store = validate_store(
-            Prompt.ask(
-                "Store",
-                choices=list(STORES),
-                default=DEFAULT_STORE,
-                case_sensitive=False,
-            )
-            if sys.stdin.isatty()
-            else DEFAULT_STORE
-        )
     password = prompt_password()
     if mail_to is None:
         mail_to = Prompt.ask("Notification email recipient (optional)")
@@ -231,7 +233,7 @@ def add(
         mail_from = Prompt.ask("Notification email sender (optional)")
     new_account = Account(
         name=name,
-        **({"store": store} if store != DEFAULT_STORE else {}),
+        brand=brand,
         username=sign_in_email,
         password=Password.encode(password) if password else None,
         notify=NotifyConfig.for_email(to=mail_to, mail_from=mail_from),

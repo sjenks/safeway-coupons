@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING
 
 from .account import Account
 from .console import log
-from .email import email_clip_results, email_error
 from .errors import (
     ClipError,
     ClipLimitReached,
@@ -18,6 +17,12 @@ from .errors import (
     OfferUnavailable,
     TooManyClipErrors,
 )
+from .notifications import (
+    EmailDestination,
+    NotificationDestination,
+    ResultsNotification,
+)
+from .stores import store_client, store_login
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterable, Sequence
@@ -43,14 +48,27 @@ class SafewayCoupons:
     sendmail: Sequence[str] | None = field(default=None, kw_only=True)
     accounts_config: Path | None = field(default=None, kw_only=True)
     login_only: bool = field(default=False, kw_only=True)
+    account_names: Sequence[str] = field(default=(), kw_only=True)
 
     @cached_property
     def accounts(self) -> Sequence[Account]:
-        return Account.load_all(config_file=self.accounts_config)
+        all_accounts = Account.load_all(config_file=self.accounts_config)
+        if not self.account_names:
+            return all_accounts
+        accounts_by_name = {a.name: a for a in all_accounts}
+        names = list(dict.fromkeys(n.lower() for n in self.account_names))
+        if unknown_names := [n for n in names if n not in accounts_by_name]:
+            for name in unknown_names:
+                log.error('No account named "%s" is configured', name)
+            sys.exit(1)
+        return [accounts_by_name[n] for n in names]
 
     @cached_property
-    def sendmail_path(self) -> Sequence[str]:
-        return self.sendmail or ["/usr/sbin/sendmail"]
+    def notify_destination(self) -> NotificationDestination:
+        return EmailDestination(
+            sendmail_path=(self.sendmail or ["/usr/sbin/sendmail"]),
+            dry_run=not (self.send_email and not self.dry_run),
+        )
 
     def __call__(self) -> None:
         if not self.accounts:
@@ -76,8 +94,8 @@ class SafewayCoupons:
                     self.clip_for_account(account)
         except Error as e:
             log.error(
-                "Error for account %s: %s",
-                account.username,
+                "Error for %s: %s",
+                account.description,
                 e,
                 exc_info=log.isEnabledFor(logging.DEBUG),
             )
@@ -86,29 +104,31 @@ class SafewayCoupons:
 
     def login_for_account(self, account: Account) -> None:
         action = "Checking sign in" if self.dry_run else "Signing in"
-        store = account.store_info
-        log.info("%s for %s account %s", action, store.name, account.username)
-        store.login(account, headless=self.headless, dry_run=self.dry_run)
+        log.info("%s for %s", action, account.description)
+        store_login(account, headless=self.headless, dry_run=self.dry_run)
 
     def clip_for_account(self, account: Account) -> None:
-        store = account.store_info
-        log.info(
-            "Clipping coupons for %s account %s", store.name, account.username
-        )
+        log.info("Clipping coupons for %s", account.description)
+        # Added to while clipping, so an error that stops clipping is reported
+        # along with what was clipped before it
+        clipped_offers: list[StoreOffer] = []
         try:
-            with store.client(account, headless=self.headless) as client:
-                self._clip_offers(account, client)
+            with store_client(account, headless=self.headless) as client:
+                self._clip_offers(account, client, clipped_offers)
         except Error as e:
-            email_error(
-                self.sendmail_path,
-                account,
-                error=e,
-                send_email=self.send_email and not self.dry_run,
+            self.notify_destination.send(
+                ResultsNotification(
+                    account=account, offers=clipped_offers, error=e
+                )
             )
             raise
 
-    def _clip_offers(self, account: Account, client: StoreClient[Any]) -> None:
-        clipped_offers: list[StoreOffer] = []
+    def _clip_offers(
+        self,
+        account: Account,
+        client: StoreClient[Any],
+        clipped_offers: list[StoreOffer],
+    ) -> None:
         clip_errors: list[ClipError] = []
         limit_reached: ClipLimitReached | None = None
         unclipped_offers = self._offers_to_clip(client)
@@ -152,11 +172,8 @@ class SafewayCoupons:
                         clipped_offers=clipped_offers,
                         errors=clip_errors,
                     ) from e
-            except Error as e:
-                # Report what was clipped before an error such as a sign in
-                # session expiring stopped clipping
+            except Error:
                 log.info("Clipped %d coupons", len(clipped_offers))
-                e.clipped_offers = clipped_offers
                 raise
 
         log.info("Clipped %d coupons", len(clipped_offers))
@@ -190,12 +207,10 @@ class SafewayCoupons:
                 f"Stopped early: {limit_reached}. Use or unclip coupons to"
                 " make room for more."
             )
-        email_clip_results(
-            self.sendmail_path,
-            account,
-            clipped_offers,
-            notes=notes,
-            send_email=self.send_email and not self.dry_run,
+        self.notify_destination.send(
+            ResultsNotification(
+                account=account, offers=clipped_offers, notes=notes
+            )
         )
 
     def yield_delay(self, iterable: Iterable[T]) -> Generator[T, None, None]:

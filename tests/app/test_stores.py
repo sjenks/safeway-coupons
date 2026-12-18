@@ -1,231 +1,39 @@
+"""Tests of clipping and signing in, regardless of store platform."""
+
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
-from unittest.mock import PropertyMock, call, patch
+from unittest.mock import call, patch
 
 import pytest
 
-from safeway_coupons import SafewayCoupons
 from safeway_coupons.account import Account, AccountsFile, NotifyConfig
+from safeway_coupons.brands import Brand
 from safeway_coupons.errors import ClipError, ClipLimitReached, NotSignedIn
 from safeway_coupons.models.fields import Password
-from safeway_coupons.models.safeway.offers import Offer, OfferMap
-from safeway_coupons.stores import STORES, Store
-
-from .accounts import STORES_ACCOUNTS_TOML
-from .utils import ClipsTestConfig, create_offer
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from pathlib import Path
     from typing import Self
     from unittest.mock import MagicMock
 
-    import responses
+    from tests.utils import CapLogHelper, MainRunner, MockMail
 
-    from .utils import CapLogHelper, MainRunner, MockMail
+STORES_ACCOUNTS_TOML = f"""\
+[accounts.ness]
+username = "ness@onett.example"
+password = "{Password.encode("pk_fire")}"
 
+[accounts.paula]
+brand = "fredmeyer"
+username = "paula@twoson.example"
+password = "{Password.encode("pk_freeze")}"
 
-@pytest.mark.usefixtures("http_responses")
-def test_safeway_coupons(
-    main_runner: MainRunner,
-    accounts_config: Path,
-    available_offers: OfferMap,
-    clips: ClipsTestConfig,
-) -> None:
-    available_offers.offers |= {"1138": create_offer("1138")}
-    main_runner(
-        "-c",
-        str(accounts_config),
-        "--no-email",
-        "--no-sleep",
-        "--no-sleep",
-    )
-    assert set(clips.clipped_offer_ids) == {"1138"}
-    assert not clips.failed_offer_ids
-
-
-@pytest.mark.usefixtures("http_responses")
-def test_safeway_coupons_few_clip_errors(
-    main_runner: MainRunner,
-    accounts_config: Path,
-    available_offers: OfferMap,
-    clips: ClipsTestConfig,
-) -> None:
-    available_offers.offers |= {str(i): create_offer(str(i)) for i in range(5)}
-    clips.fail_response_offer_ids.add("1")
-    main_runner(
-        "-c",
-        str(accounts_config),
-        "--no-email",
-        "--no-sleep",
-        "--no-sleep",
-    )
-    assert set(clips.clipped_offer_ids) == {"0", "2", "3", "4"}
-    assert set(clips.failed_offer_ids) == {"1"}
-
-
-@pytest.mark.usefixtures("http_responses")
-@pytest.mark.parametrize(
-    "clip_fail_type", ["fail_http_offer_ids", "fail_response_offer_ids"]
-)
-def test_safeway_coupons_too_many_clip_errors(
-    caplog_helper: CapLogHelper,
-    main_runner: MainRunner,
-    accounts_config: Path,
-    available_offers: OfferMap,
-    clips: ClipsTestConfig,
-    clip_fail_type: str,
-) -> None:
-    available_offers.offers |= {str(i): create_offer(str(i)) for i in range(5)}
-    for i in range(1, 4):
-        getattr(clips, clip_fail_type).add(str(i))
-    with patch.object(
-        SafewayCoupons, "max_clip_errors", PropertyMock(return_value=2)
-    ):
-        main_runner(
-            "-c",
-            str(accounts_config),
-            "--no-email",
-            "--no-sleep",
-            "--no-sleep",
-            match=1,
-        )
-    assert set(clips.clipped_offer_ids) == {"0"}
-    assert set(clips.failed_offer_ids) == {"1", "2"}
-    assert (
-        len(
-            caplog_helper.match_records(
-                "Error for account ness@onett.example:"
-                " Exited after 2 clip errors (Last: "
-            )
-        )
-        == 1
-    )
-
-
-@pytest.mark.usefixtures("http_responses")
-def test_safeway_coupons_invalid_offer_type(
-    main_runner: MainRunner,
-    accounts_config: Path,
-    available_offers: OfferMap,
-    clips: ClipsTestConfig,
-) -> None:
-    offer_with_unknown_type = Offer.model_validate(
-        create_offer("2187").model_dump(mode="json") | {"offer_pgm": "XX"}
-    )
-    available_offers.offers |= {
-        "1138": create_offer("1138"),
-        offer_with_unknown_type.offer_id: offer_with_unknown_type,
-    }
-    main_runner(
-        "-c",
-        str(accounts_config),
-        "--no-email",
-        "--no-sleep",
-        "--no-sleep",
-    )
-    assert set(clips.clipped_offer_ids) == {"1138"}
-    assert clips.failed_offer_ids == []
-
-
-@pytest.mark.usefixtures("http_responses")
-@pytest.mark.parametrize(
-    ("sleep_level", "max_sleep"), [(0, 25.0), (1, 1.0), (2, 0.0)]
-)
-def test_safeway_coupons_sleep_time(
-    main_runner: MainRunner,
-    accounts_config: Path,
-    available_offers: OfferMap,
-    clips: ClipsTestConfig,
-    mock_sleep: MagicMock,
-    sleep_level: int,
-    max_sleep: float,
-) -> None:
-    offers_count = 100
-    available_offers.offers |= {
-        str(i): create_offer(str(i)) for i in range(offers_count)
-    }
-    main_runner(
-        "-c",
-        str(accounts_config),
-        "--no-email",
-        *(["--no-sleep"] * sleep_level),
-    )
-    if max_sleep:
-        assert mock_sleep.call_count == offers_count
-        assert max(i.args[0] for i in mock_sleep.call_args_list) <= max_sleep
-    else:
-        mock_sleep.assert_not_called()
-    assert set(clips.clipped_offer_ids) == {
-        str(i) for i in range(offers_count)
-    }
-    assert not clips.failed_offer_ids
-
-
-@pytest.fixture
-def two_accounts_config() -> Path:
-    config = AccountsFile.default_path()
-    config.parent.mkdir(parents=True, exist_ok=True)
-    config.write_text(
-        os.linesep.join(
-            (
-                "[accounts.ness]",
-                'username = "ness@onett.example"',
-                f'password = "{Password.encode("pk_fire")}"',
-                "",
-                "[accounts.paula]",
-                'username = "paula@twoson.example"',
-                f'password = "{Password.encode("pk_fire")}"',
-            )
-        )
-    )
-    return config
-
-
-def test_dry_run_signs_in(
-    main_runner: MainRunner,
-    accounts_config: Path,
-    mail: MockMail,
-    available_offers: OfferMap,
-    http_responses: responses.RequestsMock,
-    mock_browser_driver: MagicMock,
-) -> None:
-    available_offers.offers |= {"1138": create_offer("1138")}
-    main_runner("-p")
-    mock_browser_driver.sign_in.assert_called_once_with(check=False)
-    assert [c.request.method for c in http_responses.calls] == ["GET"]
-    assert not mail.messages
-
-
-@pytest.mark.usefixtures("http_responses")
-@pytest.mark.parametrize(
-    ("argv", "check", "status"),
-    [
-        pytest.param([], False, "Signing in", id="live"),
-        pytest.param(["-p"], True, "Checking sign in", id="dry_run"),
-    ],
-)
-def test_login_only(
-    main_runner: MainRunner,
-    two_accounts_config: Path,
-    mail: MockMail,
-    mock_browser_driver: MagicMock,
-    caplog: pytest.LogCaptureFixture,
-    argv: list[str],
-    status: str,
-    *,
-    check: bool,
-) -> None:
-    main_runner("--login-only", *argv)
-    assert (
-        mock_browser_driver.sign_in.call_args_list == [call(check=check)] * 2
-    )
-    for username in ("ness@onett.example", "paula@twoson.example"):
-        assert f"{status} for Safeway account {username}" in caplog.messages
-    assert not mail.messages
+[accounts.jeff]
+brand = "QFC"
+username = "jeff@winters.example"
+"""
 
 
 @dataclass
@@ -279,22 +87,22 @@ def fake_client() -> FakeStoreClient:
 
 @pytest.fixture
 def mock_store_client(fake_client: FakeStoreClient) -> Iterator[MagicMock]:
-    with patch.object(
-        Store, "client", autospec=True, return_value=fake_client
+    with patch(
+        "safeway_coupons.app.store_client", return_value=fake_client
     ) as obj:
         yield obj
 
 
 @pytest.fixture
-def store_key() -> str:
-    return "fredmeyer"
+def brand() -> Brand:
+    return Brand.FredMeyer
 
 
 @pytest.fixture
-def store_account(store_key: str) -> Account:
+def store_account(brand: Brand) -> Account:
     account = Account(
         name="paula",
-        store=store_key,
+        brand=brand,
         username="paula@twoson.example",
         password=Password.encode("pk_freeze"),
         notify=NotifyConfig.for_email(to="ness@onett.example"),
@@ -304,11 +112,11 @@ def store_account(store_key: str) -> Account:
 
 
 @pytest.mark.parametrize(
-    ("store_key", "store_name"),
+    ("brand", "store_name"),
     [
-        pytest.param("safeway", "Safeway", id="safeway"),
-        pytest.param("fredmeyer", "Fred Meyer", id="fredmeyer"),
-        pytest.param("qfc", "QFC", id="qfc"),
+        pytest.param(Brand.Safeway, "Safeway", id="safeway"),
+        pytest.param(Brand.FredMeyer, "Fred Meyer", id="fredmeyer"),
+        pytest.param(Brand.QFC, "QFC", id="qfc"),
     ],
 )
 def test_store_clip_results_email(
@@ -317,7 +125,7 @@ def test_store_clip_results_email(
     fake_client: FakeStoreClient,
     mock_store_client: MagicMock,
     store_account: Account,
-    store_key: str,
+    brand: Brand,
     store_name: str,
 ) -> None:
     fake_client.offer_list = [
@@ -326,9 +134,7 @@ def test_store_clip_results_email(
         FakeOffer("3"),
     ]
     main_runner("--no-sleep", "--no-sleep")
-    mock_store_client.assert_called_once_with(
-        STORES[store_key], store_account, headless=True
-    )
+    mock_store_client.assert_called_once_with(store_account, headless=True)
     assert fake_client.clipped == ["1", "2", "3"]
     assert fake_client.entered
     assert fake_client.exited
@@ -359,7 +165,7 @@ def test_store_client_headless(
     *,
     headless: bool,
 ) -> None:
-    main_runner("--no-sleep", "--no-sleep", "--no-email", *argv)
+    main_runner("--no-sleep", "--no-sleep", "--no-notify", *argv)
     mock_store_client.assert_called_once()
     assert mock_store_client.call_args.kwargs == {"headless": headless}
 
@@ -391,7 +197,7 @@ def test_store_clip_skips_offers(
         FakeOffer("3", supported=False, type_name="MYSTERY"),
         FakeOffer("4"),
     ]
-    main_runner("--no-sleep", "--no-sleep", "--no-email")
+    main_runner("--no-sleep", "--no-sleep", "--no-notify")
     assert fake_client.clipped == ["1", "4"]
     assert "Skipping 1 offers with unknown offer types" in (
         caplog_helper.messages
@@ -438,21 +244,29 @@ def test_clip_limit_reached(
     ) in caplog_helper.messages
     assert f"Clipped {card_size} coupons" in caplog_helper.messages
     assert not caplog_helper.match_records("Error")
+    if not card_size:
+        assert not mail.messages
+        return
     [message] = mail.messages
     assert message["Subject"] == f"Fred Meyer coupons: {card_size} clipped"
     assert message.get_content().splitlines() == [
         "Fred Meyer account: paula@twoson.example",
         f"Clipped {card_size} total:",
-        *([f"    STANDARD: {card_size} coupons"] if card_size else []),
+        f"    STANDARD: {card_size} coupons",
+        (
+            "Stopped early: Coupon limit reached"
+            " (HTTP 422 TooManyCouponsOnCard). Use or unclip coupons to make"
+            " room for more."
+        ),
     ]
 
 
 @pytest.mark.usefixtures("store_account", "mock_store_client")
 @pytest.mark.parametrize(
-    ("store_key", "store_name"),
+    ("brand", "store_name"),
     [
-        pytest.param("fredmeyer", "Fred Meyer", id="fredmeyer"),
-        pytest.param("qfc", "QFC", id="qfc"),
+        pytest.param(Brand.FredMeyer, "Fred Meyer", id="fredmeyer"),
+        pytest.param(Brand.QFC, "QFC", id="qfc"),
     ],
 )
 def test_store_too_many_clip_errors_email(
@@ -460,7 +274,7 @@ def test_store_too_many_clip_errors_email(
     caplog_helper: CapLogHelper,
     mail: MockMail,
     fake_client: FakeStoreClient,
-    store_key: str,
+    brand: Brand,
     store_name: str,
 ) -> None:
     fake_client.offer_list = [FakeOffer(str(i)) for i in range(7)]
@@ -473,7 +287,7 @@ def test_store_too_many_clip_errors_email(
         "Exited after 5 clip errors (Last: Clip error for Coupon 5 (HTTP 400))"
     )
     assert (
-        f"Error for account paula@twoson.example: {error}"
+        f"Error for Fred Meyer account paula@twoson.example: {error}"
         in caplog_helper.messages
     )
     [message] = mail.messages
@@ -499,14 +313,14 @@ def test_store_sign_in_error_email(
     mock_store_client.side_effect = NotSignedIn(store_account)
     main_runner("--no-sleep", "--no-sleep", match=1)
     assert (
-        "Error for account paula@twoson.example:"
-        " Account paula@twoson.example is not signed in"
+        "Error for Fred Meyer account paula@twoson.example:"
+        " Fred Meyer account paula@twoson.example is not signed in"
     ) in caplog_helper.messages
     [message] = mail.messages
     assert message["Subject"] == "Fred Meyer coupons: NotSignedIn error"
     assert message.get_content().splitlines() == [
         "Fred Meyer account: paula@twoson.example",
-        "Error: Account paula@twoson.example is not signed in",
+        "Error: Fred Meyer account paula@twoson.example is not signed in",
     ]
 
 
@@ -539,11 +353,10 @@ def test_login_only_stores(
     headless: bool,
     dry_run: bool,
 ) -> None:
-    with patch.object(Store, "login", autospec=True) as mock_login:
+    with patch("safeway_coupons.app.store_login") as mock_login:
         main_runner("--login-only", *argv)
     assert mock_login.call_args_list == [
-        call(STORES[a.store], a, headless=headless, dry_run=dry_run)
-        for a in stores_accounts
+        call(a, headless=headless, dry_run=dry_run) for a in stores_accounts
     ]
     for store_name, username in (
         ("Safeway", "ness@onett.example"),
@@ -563,19 +376,17 @@ def test_login_only_stores_error_continues(
     caplog_helper: CapLogHelper,
     stores_accounts: list[Account],
 ) -> None:
-    def _login(
-        store: Store, account: Account, *, headless: bool, dry_run: bool
-    ) -> None:
-        if store.key == "fredmeyer":
+    def _login(account: Account, **_: object) -> None:
+        if account.brand == Brand.FredMeyer:
             raise NotSignedIn(account)
 
-    with patch.object(
-        Store, "login", autospec=True, side_effect=_login
+    with patch(
+        "safeway_coupons.app.store_login", side_effect=_login
     ) as mock_login:
         main_runner("--login-only", match=1)
-    assert [c.args[1] for c in mock_login.call_args_list] == stores_accounts
+    assert [c.args[0] for c in mock_login.call_args_list] == stores_accounts
     assert (
-        "Error for account paula@twoson.example:"
-        " Account paula@twoson.example is not signed in"
+        "Error for Fred Meyer account paula@twoson.example:"
+        " Fred Meyer account paula@twoson.example is not signed in"
     ) in caplog_helper.messages
     assert "Error signing in for 1 accounts" in caplog_helper.messages
