@@ -21,6 +21,7 @@ from safeway_coupons.errors import (
 )
 from safeway_coupons.kroger.browser import (
     FETCH_SCRIPT,
+    FETCH_TIMEOUT_MS,
     ApiResponse,
     KrogerBrowserSession,
 )
@@ -53,6 +54,24 @@ def page() -> MagicMock:
     locators[".CouponActionButton"].evaluate_all.return_value = []
     # The page doesn't say there are no coupons
     page.get_by_text.return_value.filter.return_value.count.return_value = 0
+    page.title.return_value = "Digital Coupons"
+    page.get_by_role.return_value.count.return_value = 0
+    # The authentication state is unavailable
+    page.evaluate.return_value = {"status": 404, "text": ""}
+    return page
+
+
+@pytest.fixture
+def sign_in_page(page: MagicMock) -> MagicMock:
+    """A page where opening the sign in page redirects to its form."""
+
+    def _goto(*_: Any, **__: Any) -> None:
+        page.url = "https://login.kroger.com/signin"
+
+    page.goto.side_effect = _goto
+    page.locators["#signInName"].is_visible.return_value = True
+    errors = page.locators[".error.pageLevel, .error.itemLevel"]
+    errors.filter.return_value.all_inner_texts.return_value = []
     return page
 
 
@@ -174,7 +193,7 @@ def test_on_store_site(
         pytest.param([], "yes", True, id="cookie_yes"),
         pytest.param([], "True", True, id="cookie_true"),
         pytest.param([], "1", True, id="cookie_1"),
-        pytest.param([], "no", False, id="cookie_no"),
+        pytest.param([], "", False, id="cookie_empty"),
         pytest.param([], None, False, id="no_cookie"),
         pytest.param(["Loading"], "yes", True, id="unknown_buttons_cookie"),
         pytest.param(["Loading"], None, False, id="unknown_buttons"),
@@ -263,6 +282,7 @@ def test_api_headers_looks_up_store(
                 "x-kroger-channel": "WEB",
             },
             "body": "{}",
+            "timeout": FETCH_TIMEOUT_MS,
         },
     )
     # The store is looked up once
@@ -322,6 +342,7 @@ def test_fetch(session: KrogerBrowserSession, page: MagicMock) -> None:
             "method": "GET",
             "headers": {"accept": "*/*"},
             "body": None,
+            "timeout": FETCH_TIMEOUT_MS,
         },
     )
     load_coupons_page.assert_not_called()
@@ -356,6 +377,7 @@ def test_api_json_body(session: KrogerBrowserSession, page: MagicMock) -> None:
                 "content-type": "application/json",
             },
             "body": '{"action": "CLIP", "couponId": "1"}',
+            "timeout": FETCH_TIMEOUT_MS,
         },
     )
 
@@ -385,6 +407,7 @@ def test_api_get(kroger_account: Account, page: MagicMock) -> None:
                 "x-kroger-channel": "WEB",
             },
             "body": None,
+            "timeout": FETCH_TIMEOUT_MS,
         },
     )
 
@@ -406,7 +429,7 @@ def page_handlers(
         session = KrogerBrowserSession(account=kroger_account)
         assert session.page is base_page
     handlers = {c.args[0]: c.args[1] for c in base_page.on.call_args_list}
-    assert set(handlers) == {"framenavigated", "request"}
+    assert set(handlers) == {"framenavigated", "request", "response"}
     return session, base_page, handlers
 
 
@@ -495,12 +518,16 @@ def test_enter_closes_on_error(session: KrogerBrowserSession) -> None:
     error = BrowserSessionError(message="Unable to load coupons")
     with (
         patch.object(session, "load_coupons_page", side_effect=error),
-        patch.object(session, "close") as close,
+        patch.object(
+            KrogerBrowserSession, "__exit__", return_value=None
+        ) as exit_,
         pytest.raises(BrowserSessionError) as exc_info,
     ):
         session.__enter__()
     assert exc_info.value is error
-    close.assert_called_once_with()
+    # Closed with the error, so a screenshot is saved for it
+    exit_.assert_called_once()
+    assert error in exit_.call_args.args
 
 
 def test_load_coupons_page_retries(
@@ -613,15 +640,17 @@ def test_sign_in_check_signed_out(
 
 
 def test_sign_in_no_password_headless(
-    session: KrogerBrowserSession, page: MagicMock
+    session: KrogerBrowserSession, sign_in_page: MagicMock, page: MagicMock
 ) -> None:
     session.account.password = None
     with pytest.raises(BrowserSessionError, match="no password configured"):
         session.sign_in()
-    page.goto.assert_not_called()
+    page.locators["#signInName"].fill.assert_not_called()
 
 
-def test_sign_in(session: KrogerBrowserSession, page: MagicMock) -> None:
+def test_sign_in(
+    session: KrogerBrowserSession, sign_in_page: MagicMock, page: MagicMock
+) -> None:
     page.locators["#kr_remember_me_adi_true"].is_checked.return_value = False
     with (
         patch.object(
@@ -673,7 +702,7 @@ def test_sign_in_remember_me_hidden(
 
 
 def test_sign_in_not_completed(
-    session: KrogerBrowserSession, page: MagicMock
+    session: KrogerBrowserSession, sign_in_page: MagicMock, page: MagicMock
 ) -> None:
     with (
         patch.object(session, "is_signed_in", return_value=False),
@@ -685,7 +714,7 @@ def test_sign_in_not_completed(
 
 
 def test_sign_in_error_shown(
-    session: KrogerBrowserSession, page: MagicMock
+    session: KrogerBrowserSession, sign_in_page: MagicMock, page: MagicMock
 ) -> None:
     errors = page.locators[".error.pageLevel, .error.itemLevel"]
     errors.filter.return_value.all_inner_texts.return_value = [
@@ -694,7 +723,6 @@ def test_sign_in_error_shown(
     ]
     with (
         patch.object(session, "is_signed_in", return_value=False),
-        patch.object(session, "wait_for_sign_in", return_value=False),
         pytest.raises(BrowserSessionError) as exc_info,
     ):
         session.sign_in()
@@ -704,10 +732,8 @@ def test_sign_in_error_shown(
 
 
 def test_sign_in_verification_needed_headless(
-    session: KrogerBrowserSession, page: MagicMock
+    session: KrogerBrowserSession, sign_in_page: MagicMock, page: MagicMock
 ) -> None:
-    errors = page.locators[".error.pageLevel, .error.itemLevel"]
-    errors.filter.return_value.all_inner_texts.return_value = []
     with (
         patch.object(session, "is_signed_in", return_value=False),
         patch.object(session, "wait_for_sign_in", return_value=False),
@@ -717,7 +743,9 @@ def test_sign_in_verification_needed_headless(
 
 
 def test_sign_in_headed_without_password(
-    headed_session: KrogerBrowserSession, page: MagicMock
+    headed_session: KrogerBrowserSession,
+    sign_in_page: MagicMock,
+    page: MagicMock,
 ) -> None:
     headed_session.account.password = None
     with (
@@ -773,6 +801,7 @@ def test_sign_in_remember_me_error(
 def test_sign_in_verification_code_headed(
     monkeypatch: pytest.MonkeyPatch,
     headed_session: KrogerBrowserSession,
+    sign_in_page: MagicMock,
     *,
     completed: bool,
     error: str | None,
@@ -798,13 +827,14 @@ def test_sign_in_verification_code_headed(
     mock_input.assert_called_once()
     assert wait_for_sign_in.call_args_list == [
         call(timeout=60),
-        call(timeout=30),
+        call(timeout=60),
     ]
 
 
 def test_sign_in_verification_code_no_terminal(
     monkeypatch: pytest.MonkeyPatch,
     headed_session: KrogerBrowserSession,
+    sign_in_page: MagicMock,
 ) -> None:
     monkeypatch.setattr(sys, "stdin", MagicMock(isatty=lambda: False))
     mock_input = MagicMock(return_value="")
@@ -817,3 +847,69 @@ def test_sign_in_verification_code_no_terminal(
     ):
         headed_session.sign_in()
     mock_input.assert_not_called()
+
+
+def test_sign_in_without_form(
+    session: KrogerBrowserSession, page: MagicMock
+) -> None:
+    # The site remembers the sign in, and returns without showing its form
+    set_buttons(page, ["Clip"])
+    with patch.object(session, "is_signed_in", side_effect=[False, True]):
+        session.sign_in()
+    page.goto.assert_called_once()
+    page.locators["#signInName"].fill.assert_not_called()
+
+
+def test_sign_in_form_not_loaded(
+    session: KrogerBrowserSession, sign_in_page: MagicMock
+) -> None:
+    sign_in_page.locators["#signInName"].is_visible.return_value = False
+    with pytest.raises(BrowserSessionError, match="Sign in page didn't load"):
+        session.sign_in()
+
+
+def test_access_denied(session: KrogerBrowserSession, page: MagicMock) -> None:
+    page.title.return_value = "Access Denied"
+    with pytest.raises(
+        BrowserSessionError, match="Fred Meyer denied access to"
+    ):
+        session.load_coupons_page()
+    page.goto.assert_called_once()
+
+
+@pytest.mark.parametrize("authenticated", [True, False])
+def test_authentication_state(
+    session: KrogerBrowserSession, page: MagicMock, *, authenticated: bool
+) -> None:
+    # The site's own state is used over what the buttons show
+    set_buttons(page, ["Sign In To Clip" if authenticated else "Clip"])
+    page.evaluate.return_value = fetch_result(
+        200, {"authenticated": authenticated}
+    )
+    assert session.is_signed_in() is authenticated
+
+
+def test_sign_in_no_loyalty_card(
+    session: KrogerBrowserSession, page: MagicMock
+) -> None:
+    page.evaluate.return_value = fetch_result(
+        200, {"authenticated": True, "userInfo": {"hasLoyaltyCard": False}}
+    )
+    with pytest.raises(BrowserSessionError, match="has no loyalty card"):
+        session.sign_in()
+
+
+@pytest.mark.parametrize(
+    ("status", "loaded"), [(None, True), (200, True), (403, False)]
+)
+def test_wait_for_coupons_none_shown_status(
+    session: KrogerBrowserSession,
+    page: MagicMock,
+    status: int | None,
+    *,
+    loaded: bool,
+) -> None:
+    # The page also says there are no coupons if its request failed
+    page.get_by_text.return_value.filter.return_value.count.return_value = 1
+    session.coupons_status = status
+    assert session.wait_for_coupons() is loaded

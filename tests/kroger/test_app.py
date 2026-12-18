@@ -90,7 +90,9 @@ def test_clip_fred_meyer(
         "Clipping coupons for Fred Meyer account ness@onett.example"
         in caplog.messages
     )
-    assert "Found 7 coupons, 1 already clipped" in caplog.messages
+    assert (
+        "Found 6 unclipped coupons, with 1 already clipped" in caplog.messages
+    )
     assert "Skipping 1 offers with unknown offer types" in caplog.messages
     assert (
         "(4/5)  Coupon limit reached"
@@ -105,6 +107,11 @@ def test_clip_fred_meyer(
         "Fred Meyer account: ness@onett.example",
         "Clipped 3 total:",
         "    DigitalCoupon: 3 coupons",
+        (
+            "Stopped early: Coupon limit reached"
+            f" (HTTP 422 TooManyCouponsOnCard: {CARD_FULL_REASON})."
+            " Use or unclip coupons to make room for more."
+        ),
     ]
 
 
@@ -119,8 +126,15 @@ def test_clip_fred_meyer_all(
         422, "CouponAlreadyAdded", "Already added"
     )
     main_runner("--no-sleep", "--no-sleep", "--max-clip", "4")
-    assert site_coupons.clip_request_ids == ["best", "two", "dollar", "cents"]
-    assert site_coupons.clipped_ids == ["best", "dollar", "cents"]
+    # Already clipped coupons don't count toward the maximum
+    assert site_coupons.clip_request_ids == [
+        "best",
+        "two",
+        "dollar",
+        "cents",
+        "points",
+    ]
+    assert site_coupons.clipped_ids == ["best", "dollar", "cents", "points"]
     assert len(mail.messages) == 1
 
 

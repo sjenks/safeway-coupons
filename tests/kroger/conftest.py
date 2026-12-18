@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 from typing import TYPE_CHECKING, Any, NoReturn
 from unittest.mock import PropertyMock, patch
 
@@ -35,6 +36,19 @@ def no_browser_launch() -> Iterator[None]:
         yield
 
 
+@pytest.fixture(autouse=True)
+def fake_clock() -> Iterator[None]:
+    """Advance a second each time the browser session checks the time.
+
+    Mock pages don't really wait, so polling for something which never
+    happens would otherwise spin until the real timeout.
+    """
+    clock = itertools.count()
+    with patch("safeway_coupons.kroger.browser.time") as mock_time:
+        mock_time.monotonic.side_effect = lambda: float(next(clock))
+        yield
+
+
 @pytest.fixture
 def kroger_account() -> Account:
     return Account(
@@ -67,7 +81,12 @@ def mock_kroger_browser(
         return self
 
     def _api(
-        self: KrogerBrowserSession, method: str, path: str, *, data: Any = None
+        self: KrogerBrowserSession,
+        method: str,
+        path: str,
+        *,
+        data: Any = None,
+        call_origin: str | None = None,
     ) -> ApiResponse:
         return kroger_site.api(method, path, data=data)
 

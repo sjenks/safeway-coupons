@@ -287,7 +287,7 @@ def test_store_too_many_clip_errors_email(
         "Exited after 5 clip errors (Last: Clip error for Coupon 5 (HTTP 400))"
     )
     assert (
-        f"Error for Fred Meyer account paula@twoson.example: {error}"
+        f"Error for {store_name} account paula@twoson.example: {error}"
         in caplog_helper.messages
     )
     [message] = mail.messages
