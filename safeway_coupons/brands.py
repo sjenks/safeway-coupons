@@ -4,8 +4,15 @@ from enum import StrEnum
 from typing import Any, Self
 
 
+class Platform(StrEnum):
+    """A family of store websites that share one implementation."""
+
+    Albertsons = "albertsons"
+    Kroger = "kroger"
+
+
 class Brand(StrEnum):
-    """An Albertsons store brand.
+    """An Albertsons or Kroger store brand.
 
     Values are the respective brand's web site second level domain.
     """
@@ -15,10 +22,12 @@ class Brand(StrEnum):
     Andronicos = "andronicos", "Andronico's"
     Balduccis = "balduccis", "Balducci's"
     Carrs = "carrsqc", "Carrs"
+    FredMeyer = "fredmeyer", "Fred Meyer"
     Haggen = "haggen", "Haggen"
     JewelOsco = "jewelosco", "Jewel-Osco"
     Kings = "kingsfoodmarkets", "Kings"
     Pavilions = "pavilions", "Pavilions"
+    QFC = "qfc", "QFC"
     Randalls = "randalls", "Randalls"
     Safeway = "safeway", "Safeway"
     Shaws = "shaws", "Shaw's"
@@ -52,6 +61,12 @@ class Brand(StrEnum):
             f"{value!r} is not a valid brand, use one of: "
             + ", ".join(repr(b.value) for b in cls)
         )
+
+    @property
+    def platform(self) -> Platform:
+        if self in {Brand.FredMeyer, Brand.QFC}:
+            return Platform.Kroger
+        return Platform.Albertsons
 
     @property
     def host(self) -> str:

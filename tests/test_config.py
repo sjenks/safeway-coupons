@@ -118,10 +118,18 @@ def test_load_minimal() -> None:
 
 
 @pytest.mark.parametrize(
-    "brand",
-    ["jewelosco", "JewelOsco", "JEWELOSCO", "Jewel-Osco", "jewel-OSCO.COM"],
+    ("brand", "expected"),
+    [
+        ("jewelosco", Brand.JewelOsco),
+        ("JewelOsco", Brand.JewelOsco),
+        ("JEWELOSCO", Brand.JewelOsco),
+        ("Jewel-Osco", Brand.JewelOsco),
+        ("jewel-OSCO.COM", Brand.JewelOsco),
+        ("Fred Meyer", Brand.FredMeyer),
+        ("QFC", Brand.QFC),
+    ],
 )
-def test_load_brand(brand: str) -> None:
+def test_load_brand(brand: str, expected: Brand) -> None:
     path = AccountsFile.default_path()
     path.parent.mkdir(parents=True)
     path.write_text(
@@ -129,10 +137,10 @@ def test_load_brand(brand: str) -> None:
         'username = "paula@twoson.example"\n'
     )
     accounts_file = AccountsFile.load()
-    assert accounts_file.accounts["paula"].brand == Brand.JewelOsco
+    assert accounts_file.accounts["paula"].brand == expected
     accounts_file.save()
     assert path.read_text() == (
-        '[accounts.paula]\nbrand = "jewelosco"\n'
+        f'[accounts.paula]\nbrand = "{expected.value}"\n'
         'username = "paula@twoson.example"\n'
     )
 

@@ -12,7 +12,6 @@ from functools import cached_property
 from typing import TYPE_CHECKING
 
 from .console import log
-from .models.safeway.offers import OfferType
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -20,7 +19,7 @@ if TYPE_CHECKING:
 
     from .account import Account
     from .errors import Error
-    from .models.safeway.offers import Offer
+    from .stores import StoreOffer
 
 
 @dataclass
@@ -109,7 +108,8 @@ class Notification(ABC):
 
 @dataclass
 class ResultsNotification(Notification):
-    offers: Sequence[Offer] = ()
+    offers: Sequence[StoreOffer] = ()
+    notes: Sequence[str] = ()
 
     @cached_property
     def title(self) -> str:
@@ -142,15 +142,12 @@ class ResultsNotification(Notification):
                 mail_message.append(
                     f"    {offer_type}: {len(offers_this_type)} coupons"
                 )
+            mail_message += self.notes
         return os.linesep.join(mail_message)
 
     @property
-    def offers_by_type(self) -> dict[str, Sequence[Offer]]:
+    def offers_by_type(self) -> dict[str, Sequence[StoreOffer]]:
         offers_by_type = defaultdict(list)
         for offer in self.offers:
-            offers_by_type[
-                offer.offer_pgm.name
-                if isinstance(offer.offer_pgm, OfferType)
-                else offer.offer_pgm
-            ].append(offer)
+            offers_by_type[offer.type_name].append(offer)
         return offers_by_type

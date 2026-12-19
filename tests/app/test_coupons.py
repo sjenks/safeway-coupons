@@ -2,11 +2,8 @@ from __future__ import annotations
 
 import json
 import re
-import time
 import urllib.parse
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
-from functools import partial
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, PropertyMock, patch
 
@@ -17,12 +14,11 @@ from safeway_coupons import SafewayCoupons
 from safeway_coupons.models.safeway.offers import (
     Offer,
     OfferMap,
-    OfferStatus,
-    OfferType,
 )
+from tests.utils import create_offer
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Mapping
     from pathlib import Path
     from unittest.mock import MagicMock
 
@@ -37,47 +33,6 @@ class ClipsTestConfig:
     fail_response_offer_ids: set[str] = field(default_factory=set)
     clipped_offer_ids: list[str] = field(default_factory=list)
     failed_offer_ids: list[str] = field(default_factory=list)
-
-
-create_offer = partial(
-    Offer,
-    status=OfferStatus.Unclipped,
-    name="Test Food",
-    description="Test item for unit testing",
-    start_date=datetime.now(tz=UTC) - timedelta(days=1),
-    end_date=datetime.now(tz=UTC) + timedelta(days=1),
-    offer_price="$99 OFF",
-    offer_pgm=OfferType.PersonalizedDeal,
-    category_type="Unit Test foods",
-    image="https://i.imgur.com/oWSZ8YM.jpg",
-)
-
-
-@pytest.fixture(autouse=True)
-def mock_sleep() -> Iterator[MagicMock]:
-    with patch.object(time, "sleep") as obj:
-        yield obj
-
-
-@pytest.fixture
-def available_offers(http_responses: responses.RequestsMock) -> OfferMap:
-    offer_map: OfferMap = OfferMap(offers={})
-    http_responses.add_callback(
-        method=responses.GET,
-        url=re.compile(
-            r"https://[a-z0-9\.]+/abs/pub/xapi/offers/companiongalleryoffer"
-        ),
-        callback=lambda request: (
-            200,
-            {"Content-Type": "application/json"},
-            json.dumps(
-                offer_map.model_dump(
-                    mode="json", by_alias=True, exclude_none=True
-                )
-            ),
-        ),
-    )
-    return offer_map
 
 
 @pytest.fixture

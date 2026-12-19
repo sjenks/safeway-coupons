@@ -42,7 +42,17 @@ supports the following Albertsons brands:
 [United Supermarkets](https://shopunitedsupermarkets.com),
 [Vons](https://vons.com)
 
+This fork also supports [Fred Meyer](https://www.fredmeyer.com) and
+[QFC](https://www.qfc.com), Kroger family stores which share Kroger's website
+platform. Accounts for any of these brands can be clipped in the same run. See
+`docs/kroger.md` for details.
+
 ## Quick start
+
+The published PyPI package and container image are built from upstream
+safeway-coupons, which doesn't support Fred Meyer or QFC. To use this fork,
+run `uv tool install .` in a git checkout of it, or build the container
+locally. For Windows, see `docs/windows.md`.
 
 ### PyPI package
 
@@ -128,6 +138,9 @@ The store sign in page is protected by a web application firewall (WAF). Sign in
 may fail based on your IP's reputation, either by presenting an interactive
 challenge (such as a captcha) or denying sign in attempts altogether.
 safeway-coupons can't complete these interactive challenges.
+
+Fred Meyer and QFC work differently: coupons are listed and clipped from within
+the browser (see `docs/kroger.md`).
 
 ## License
 

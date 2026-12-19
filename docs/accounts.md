@@ -43,7 +43,8 @@ To add a new account, run:
     docker compose run --rm safeway-coupons accounts add [brand] [account-name] [sign-in-email]
     ```
 
-`brand` is one of the supported store brands, such as `albertsons` or `safeway`.
+`brand` is one of the supported store brands, such as `albertsons`, `safeway` or
+`fredmeyer`.
 To see the supported `brand` choices, run:
 
 === "Standalone"
@@ -102,6 +103,9 @@ When the site prompts for a multi-factor authentication (MFA) code,
 safeway-coupons prompts to select an MFA method to use in the terminal.
 Selecting a method requests the site to send a code via that method. On
 receiving the code, enter it when prompted in the terminal.
+
+Signing in to Fred Meyer and QFC accounts works differently. See
+[Fred Meyer and QFC](kroger.md#signing-in).
 
 If a later scheduled or noninteractive run of safeway-coupons is asked for an
 MFA code, repeat this process to refresh the account's sign in session.
@@ -205,6 +209,11 @@ brand = "albertsons"
 username = "albertsons.account@example.com"
 password = "base64:<base64-encoded password>"
 notify.email.to = "other.email@example.com"  # Optional
+
+[accounts.third]
+brand = "fredmeyer"
+username = "fred.meyer.account@example.com"
+password = "base64:<base64-encoded password>"
 ```
 
 ## Migration from legacy configuration

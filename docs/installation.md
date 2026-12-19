@@ -5,6 +5,14 @@ icon: lucide/cloud-download
 
 # Installation
 
+!!! info "Fred Meyer and QFC"
+
+    The published PyPI package and container image are built from upstream
+    safeway-coupons, which doesn't support Fred Meyer or QFC. To use this fork,
+    run `uv tool install .` in a git checkout of it (and
+    `uv tool install --reinstall .` after updating the checkout), or build the
+    container locally.
+
 ## PyPI package
 
 [![PyPI](https://img.shields.io/pypi/v/safeway-coupons)](https://pypi.org/project/safeway-coupons/)

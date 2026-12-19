@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     import requests
 
     from .account import Account
-    from .models.safeway.offers import Offer
+    from .stores import StoreOffer
 
 
 @dataclass
@@ -44,10 +44,12 @@ class PasswordAuthenticationFailure(AuthenticationFailure):
 
 @dataclass
 class MultiFactorAuthenticationRequired(AuthenticationFailure):
+    command: str = field(default="--login-only", kw_only=True)
+
     def __str__(self) -> str:
         return (
             f"{self.account.description} needs an MFA verification code to"
-            " sign in. Sign in with --login-only from a terminal."
+            f" sign in. Sign in with {self.command} from a terminal."
         )
 
 
@@ -75,7 +77,7 @@ class HTTPError(Error):
 
 @dataclass
 class ClipError(Error):
-    offer: Offer
+    offer: StoreOffer
     message: str | None = field(default=None, kw_only=True)
     response: requests.Response | None = field(default=None, kw_only=True)
 
@@ -85,8 +87,29 @@ class ClipError(Error):
 
 
 @dataclass
+class OfferUnavailable(ClipError):  # noqa: N818
+    """An offer that can't be clipped now, which isn't counted as an error."""
+
+    def __str__(self) -> str:
+        info = str(self.message or self.__cause__ or "")
+        return f"Skipped {self.offer}" + (f" ({info})" if info else "")
+
+
+@dataclass
+class ClipLimitReached(Error):  # noqa: N818
+    """The account can't hold any more clipped coupons."""
+
+    message: str | None = field(default=None, kw_only=True)
+
+    def __str__(self) -> str:
+        return "Coupon limit reached" + (
+            f" ({self.message})" if self.message else ""
+        )
+
+
+@dataclass
 class TooManyClipErrors(Error):  # noqa: N818
-    clipped_offers: list[Offer]
+    clipped_offers: list[StoreOffer]
     errors: list[ClipError]
 
     def __str__(self) -> str:

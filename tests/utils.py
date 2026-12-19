@@ -6,7 +6,9 @@ import subprocess
 import sys
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from enum import Enum, auto
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Self
 from unittest.mock import MagicMock, PropertyMock, patch
@@ -16,6 +18,7 @@ import pytest
 
 from safeway_coupons.__main__ import main
 from safeway_coupons.dirs import dirs
+from safeway_coupons.models.safeway.offers import Offer, OfferStatus, OfferType
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
@@ -24,6 +27,20 @@ if TYPE_CHECKING:
     from typing import Any, Self
 
     from tests.conftest import MainRunner
+
+
+create_offer = partial(
+    Offer,
+    status=OfferStatus.Unclipped,
+    name="Test Food",
+    description="Test item for unit testing",
+    start_date=datetime.now(tz=UTC) - timedelta(days=1),
+    end_date=datetime.now(tz=UTC) + timedelta(days=1),
+    offer_price="$99 OFF",
+    offer_pgm=OfferType.PersonalizedDeal,
+    category_type="Unit Test foods",
+    image="https://i.imgur.com/oWSZ8YM.jpg",
+)
 
 
 @dataclass

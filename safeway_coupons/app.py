@@ -9,21 +9,27 @@ from functools import cached_property
 from typing import TYPE_CHECKING
 
 from .account import Account
-from .client.auth import LoginSession
-from .client.client import SafewayClient
 from .console import log
-from .errors import ClipError, Error, TooManyClipErrors
-from .models.safeway.offers import Offer, OfferStatus, OfferType
+from .errors import (
+    ClipError,
+    ClipLimitReached,
+    Error,
+    OfferUnavailable,
+    TooManyClipErrors,
+)
 from .notifications import (
     EmailDestination,
     NotificationDestination,
     ResultsNotification,
 )
+from .stores import store_client, store_login
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterable, Sequence
     from pathlib import Path
-    from typing import TypeVar
+    from typing import Any, TypeVar
+
+    from .stores import StoreClient, StoreOffer
 
     T = TypeVar("T")
 
@@ -99,71 +105,16 @@ class SafewayCoupons:
     def login_for_account(self, account: Account) -> None:
         action = "Checking sign in" if self.dry_run else "Signing in"
         log.info("%s for %s", action, account.description)
-        LoginSession(account, headless=self.headless, dry_run=self.dry_run)
+        store_login(account, headless=self.headless, dry_run=self.dry_run)
 
     def clip_for_account(self, account: Account) -> None:
         log.info("Clipping coupons for %s", account.description)
-        clipped_offers: list[Offer] = []
+        # Added to while clipping, so an error that stops clipping is reported
+        # along with what was clipped before it
+        clipped_offers: list[StoreOffer] = []
         try:
-            swy = SafewayClient(account, headless=self.headless)
-            clip_errors: list[ClipError] = []
-            offers = swy.get_offers()
-            all_unclipped_offers = [
-                o
-                for o in offers.offers.values()
-                if o.status == OfferStatus.Unclipped
-            ]
-            unclipped_offers = [
-                o
-                for o in all_unclipped_offers
-                if isinstance(o.offer_pgm, OfferType)
-            ]
-            if unknown_count := (
-                len(all_unclipped_offers) - len(unclipped_offers)
-            ):
-                log.warning(
-                    "Skipping %d offers with unknown offer types",
-                    unknown_count,
-                )
-            if not unclipped_offers:
-                log.info("Nothing to do")
-                return
-            rjust_size = len(str(len(unclipped_offers)))
-            for i, offer in enumerate(self.yield_delay(unclipped_offers)):
-                progress_count = (
-                    f"({str(i + 1).rjust(rjust_size, ' ')}"
-                    f"/{len(unclipped_offers)}) "
-                )
-                try:
-                    if not self.dry_run:
-                        swy.clip(offer)
-                    log.info("%s clipped %s Clipped", progress_count, offer)
-                    clipped_offers.append(offer)
-                    if (
-                        self.max_clip_count
-                        and len(clipped_offers) >= self.max_clip_count
-                    ):
-                        log.info(
-                            "Clip maximum count of %d reached",
-                            self.max_clip_count,
-                        )
-                        break
-                except ClipError as e:
-                    log.info("%s %s", progress_count, e)
-                    clip_errors.append(e)
-                    if (
-                        self.max_clip_errors
-                        and len(clip_errors) >= self.max_clip_errors
-                    ):
-                        raise TooManyClipErrors(
-                            clipped_offers=clipped_offers,
-                            errors=clip_errors,
-                        ) from e
-
-            log.info("Clipped %d coupons", len(clipped_offers))
-            self.notify_destination.send(
-                ResultsNotification(account=account, offers=clipped_offers)
-            )
+            with store_client(account, headless=self.headless) as client:
+                self._clip_offers(account, client, clipped_offers)
         except Error as e:
             self.notify_destination.send(
                 ResultsNotification(
@@ -171,6 +122,96 @@ class SafewayCoupons:
                 )
             )
             raise
+
+    def _clip_offers(
+        self,
+        account: Account,
+        client: StoreClient[Any],
+        clipped_offers: list[StoreOffer],
+    ) -> None:
+        clip_errors: list[ClipError] = []
+        limit_reached: ClipLimitReached | None = None
+        unclipped_offers = self._offers_to_clip(client)
+        if not unclipped_offers:
+            log.info("Nothing to do")
+            return
+        rjust_size = len(str(len(unclipped_offers)))
+        for i, offer in enumerate(self.yield_delay(unclipped_offers)):
+            progress_count = (
+                f"({str(i + 1).rjust(rjust_size, ' ')}"
+                f"/{len(unclipped_offers)}) "
+            )
+            try:
+                if not self.dry_run:
+                    client.clip(offer)
+                log.info("%s clipped %s Clipped", progress_count, offer)
+                clipped_offers.append(offer)
+                if (
+                    self.max_clip_count
+                    and len(clipped_offers) >= self.max_clip_count
+                ):
+                    log.info(
+                        "Clip maximum count of %d reached",
+                        self.max_clip_count,
+                    )
+                    break
+            except ClipLimitReached as e:
+                log.info("%s %s, stopping", progress_count, e)
+                limit_reached = e
+                break
+            except OfferUnavailable as e:
+                log.info("%s %s", progress_count, e)
+            except ClipError as e:
+                log.info("%s %s", progress_count, e)
+                clip_errors.append(e)
+                if (
+                    self.max_clip_errors
+                    and len(clip_errors) >= self.max_clip_errors
+                ):
+                    raise TooManyClipErrors(
+                        clipped_offers=clipped_offers,
+                        errors=clip_errors,
+                    ) from e
+            except Error:
+                log.info("Clipped %d coupons", len(clipped_offers))
+                raise
+
+        log.info("Clipped %d coupons", len(clipped_offers))
+        self._send_results(account, clipped_offers, limit_reached)
+
+    @staticmethod
+    def _offers_to_clip(client: StoreClient[Any]) -> list[StoreOffer]:
+        all_unclipped_offers = [o for o in client.offers() if o.unclipped]
+        unclipped_offers = [o for o in all_unclipped_offers if o.supported]
+        if unknown_count := (
+            len(all_unclipped_offers) - len(unclipped_offers)
+        ):
+            log.warning(
+                "Skipping %d offers with unknown offer types",
+                unknown_count,
+            )
+        return unclipped_offers
+
+    def _send_results(
+        self,
+        account: Account,
+        clipped_offers: list[StoreOffer],
+        limit_reached: ClipLimitReached | None,
+    ) -> None:
+        notes: list[str] = []
+        if limit_reached:
+            if not clipped_offers:
+                log.info("Nothing clipped, since the card is full")
+                return
+            notes.append(
+                f"Stopped early: {limit_reached}. Use or unclip coupons to"
+                " make room for more."
+            )
+        self.notify_destination.send(
+            ResultsNotification(
+                account=account, offers=clipped_offers, notes=notes
+            )
+        )
 
     def yield_delay(self, iterable: Iterable[T]) -> Generator[T, None, None]:
         for count, item in enumerate(iterable):

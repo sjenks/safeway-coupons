@@ -3,7 +3,7 @@ from __future__ import annotations
 import random
 from dataclasses import dataclass, field
 from functools import cached_property
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 
 import requests
 import requests.adapters
@@ -19,6 +19,8 @@ from safeway_coupons.models.safeway.offers import (
 from .auth import LoginSession
 
 if TYPE_CHECKING:
+    from types import TracebackType
+
     from safeway_coupons.account import Account
 
 
@@ -54,6 +56,20 @@ class SafewayClient:
             }
         )
         return session
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        return None
+
+    def offers(self) -> list[Offer]:
+        return list(self.get_offers().offers.values())
 
     def get_offers(self) -> OfferMap:
         try:

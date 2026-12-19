@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import json
 import os
+import re
 import sys
+import time
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, create_autospec, patch
 
@@ -13,6 +16,7 @@ from safeway_coupons.account import AccountsFile
 from safeway_coupons.client.browser import SafewayBrowserSession
 from safeway_coupons.console import console
 from safeway_coupons.models.fields import Password
+from safeway_coupons.models.safeway.offers import OfferMap
 
 from .utils import CapLogHelper, MainRunner, MockDirs, MockMail
 
@@ -80,6 +84,33 @@ def caplog_helper(caplog: pytest.LogCaptureFixture) -> CapLogHelper:
 def http_responses() -> Iterator[responses.RequestsMock]:
     with responses.RequestsMock() as resp_mock:
         yield resp_mock
+
+
+@pytest.fixture(autouse=True)
+def mock_sleep() -> Iterator[MagicMock]:
+    with patch.object(time, "sleep") as obj:
+        yield obj
+
+
+@pytest.fixture
+def available_offers(http_responses: responses.RequestsMock) -> OfferMap:
+    offer_map: OfferMap = OfferMap(offers={})
+    http_responses.add_callback(
+        method=responses.GET,
+        url=re.compile(
+            r"https://[a-z0-9\.]+/abs/pub/xapi/offers/companiongalleryoffer"
+        ),
+        callback=lambda request: (
+            200,
+            {"Content-Type": "application/json"},
+            json.dumps(
+                offer_map.model_dump(
+                    mode="json", by_alias=True, exclude_none=True
+                )
+            ),
+        ),
+    )
+    return offer_map
 
 
 @pytest.fixture

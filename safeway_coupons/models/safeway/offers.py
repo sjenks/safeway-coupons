@@ -113,6 +113,20 @@ class Offer(Model):
     category: str | None = None
 
     @property
+    def unclipped(self) -> bool:
+        return self.status == OfferStatus.Unclipped
+
+    @property
+    def supported(self) -> bool:
+        return isinstance(self.offer_pgm, OfferType)
+
+    @property
+    def type_name(self) -> str:
+        if isinstance(self.offer_pgm, OfferType):
+            return self.offer_pgm.name
+        return self.offer_pgm
+
+    @property
     def offer_type(self) -> str:
         if isinstance(self.offer_pgm, str):
             return self.offer_pgm

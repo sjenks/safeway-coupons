@@ -22,7 +22,7 @@ from .storage import cli as cli_storage
 cli = CLI(
     help=(
         "Automatic coupon clipper for Safeway and other Albertsons Companies"
-        " stores"
+        " stores, Fred Meyer and QFC"
     ),
     invoke_without_command=True,
 )
